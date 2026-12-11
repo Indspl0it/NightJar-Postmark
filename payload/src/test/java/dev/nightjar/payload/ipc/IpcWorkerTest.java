@@ -625,4 +625,132 @@ class IpcWorkerTest {
         assertEquals(1, ring.pendingCount());
         assertNull(w.sessionId());
     }
+
+    /** A worker whose own log is also the log it pushes, as in production. */
+    private static IpcWorker workerPushingItsOwnLog(FakeTransport transport, FakeClock clock,
+            dev.nightjar.payload.log.PLog plog) {
+        return new IpcWorker(new FakeEnv(), new FakeTarget(), new RingBuffer(), new FakeConfig(), transport,
+                new FakeSigner(), clock, plog, null, plog, health());
+    }
+
+    /** Answers {@code UNKNOWN_SESSION} to the next health push only: the app process was started again. */
+    private static java.util.concurrent.atomic.AtomicBoolean appRestartSwitch(FakeTransport transport) {
+        java.util.concurrent.atomic.AtomicBoolean restarted = new java.util.concurrent.atomic.AtomicBoolean();
+        transport.handlers.put(Ipc.Method.HELLO, r -> helloReply("s-1", 1));
+        transport.handlers.put(Ipc.Method.LOG, r -> new IpcReply(Map.of(Ipc.Key.OK, true)));
+        transport.handlers.put(Ipc.Method.HOOK_HEALTH, r -> restarted.getAndSet(false)
+                ? new IpcReply(Map.of(Ipc.Key.ERROR, Ipc.Error.UNKNOWN_SESSION))
+                : new IpcReply(Map.of(Ipc.Key.OK, true)));
+        return restarted;
+    }
+
+    private static void settle(IpcWorker w) {
+        for (int i = 0; i < 6; i++) w.tick();
+    }
+
+    @Test
+    void appRestartsWriteOneReportLineAndDoNotFeedTheLogPush() {
+        FakeTransport transport = new FakeTransport();
+        java.util.concurrent.atomic.AtomicBoolean restarted = appRestartSwitch(transport);
+        FakeClock clock = new FakeClock(0);
+        dev.nightjar.payload.log.PLog plog = new dev.nightjar.payload.log.PLog(clock, null);
+        IpcWorker w = workerPushingItsOwnLog(transport, clock, plog);
+        settle(w); // handshake, health, log
+        long seqAfterStart = plog.latestSeq();
+        long logCallsAfterStart =transport.count(Ipc.Method.LOG);
+        assertEquals(1, transport.count(Ipc.Method.HELLO));
+
+        int restarts = 20; // 20 keepalives = 5 h, less than one report interval
+        for (int i = 0; i < restarts; i++) {
+            clock.advanceMs(IpcWorker.KEEPALIVE_MS);
+            restarted.set(true);
+            settle(w); // keepalive answers UNKNOWN_SESSION, new handshake, health
+            assertTrue(w.connected(), "the session is renewed after each app restart");
+        }
+
+        assertEquals(1 + restarts, transport.count(Ipc.Method.HELLO));
+        assertEquals(seqAfterStart + 1, plog.latestSeq(), "one report line for all restarts, not two for each");
+        assertEquals(logCallsAfterStart + 1, transport.count(Ipc.Method.LOG),
+                "only the one report line was pushed");
+    }
+
+    @Test
+    void appRestartReportCarriesTheCountAfterTheInterval() {
+        FakeTransport transport = new FakeTransport();
+        java.util.concurrent.atomic.AtomicBoolean restarted = appRestartSwitch(transport);
+        FakeClock clock = new FakeClock(0);
+        dev.nightjar.payload.log.PLog plog = new dev.nightjar.payload.log.PLog(clock, null);
+        IpcWorker w = workerPushingItsOwnLog(transport, clock, plog);
+        settle(w);
+        for (int i = 0; i < 3; i++) { // the first is reported at once, two are only counted
+            clock.advanceMs(IpcWorker.KEEPALIVE_MS);
+            restarted.set(true);
+            settle(w);
+        }
+        long seqBefore = plog.latestSeq();
+        clock.advanceMs(IpcWorker.APP_RESTART_REPORT_MS);
+        restarted.set(true);
+        settle(w);
+        assertEquals(seqBefore + 1, plog.latestSeq());
+        assertTrue(plog.linesJson(seqBefore).contains("App restarts since the last report: 3."),
+                "no restart is lost from the diagnostics");
+    }
+
+    @Test
+    void aResetForAnotherReasonStillWritesBothLines() {
+        FakeTransport transport = new FakeTransport();
+        appRestartSwitch(transport);
+        FakeClock clock = new FakeClock(0);
+        dev.nightjar.payload.log.PLog plog = new dev.nightjar.payload.log.PLog(clock, null);
+        IpcWorker w = workerPushingItsOwnLog(transport, clock, plog);
+        settle(w);
+        long seqBefore = plog.latestSeq();
+        w.invalidateSession("unlock");
+        settle(w);
+        String lines = plog.linesJson(seqBefore);
+        assertTrue(lines.contains("Session reset: unlock."));
+        assertTrue(lines.contains("handshake ok"));
+    }
+
+    @Test
+    void routineLogLinesWaitForACallInsteadOfStartingTheApp() {
+        FakeTransport transport = new FakeTransport();
+        transport.handlers.put(Ipc.Method.HELLO, r -> helloReply("s-1", 1));
+        transport.handlers.put(Ipc.Method.HOOK_HEALTH, r -> new IpcReply(Map.of(Ipc.Key.OK, true)));
+        transport.handlers.put(Ipc.Method.LOG, r -> new IpcReply(Map.of(Ipc.Key.OK, true)));
+        FakeClock clock = new FakeClock(0);
+        long[] seq = {0};
+        LogSource logs = new LogSource() {
+            @Override
+            public long latestSeq() {
+                return seq[0];
+            }
+
+            @Override
+            public String errorLinesJson(long sinceSeq, long upToSeq) {
+                return "[{\"seq\":" + upToSeq + ",\"t\":1,\"level\":\"I\",\"tag\":\"T\",\"msg\":\"m\"}]";
+            }
+        };
+        IpcWorker w = new IpcWorker(new FakeEnv(), new FakeTarget(), new RingBuffer(), new FakeConfig(), transport,
+                new FakeSigner(), clock, new dev.nightjar.payload.log.PLog(clock, null), null, logs, health());
+        w.tick(); // handshake
+        w.tick(); // health
+        clock.advanceMs(IpcWorker.LOG_PIGGYBACK_MS + 1);
+        seq[0] = 5; // a line appears while the app may be stopped
+        int callsBefore = transport.calls.size();
+        w.tick();
+        clock.advanceMs(IpcWorker.KEEPALIVE_MS - IpcWorker.LOG_PIGGYBACK_MS - 2);
+        w.tick();
+        assertEquals(callsBefore, transport.calls.size(), "a log line alone makes no call");
+
+        clock.advanceMs(1); // the keepalive is due
+        w.tick();
+        assertEquals(0, transport.count(Ipc.Method.LOG));
+        w.tick(); // the app just answered: the lines ride along
+        assertEquals(1, transport.count(Ipc.Method.LOG));
+
+        seq[0] = 6; // the app answered a moment ago: no wait
+        w.tick();
+        assertEquals(2, transport.count(Ipc.Method.LOG));
+    }
 }

@@ -59,6 +59,8 @@ public final class PayloadRuntime {
     private final Observations observations;
     private final Counters counters = new Counters();
     private final SwappableSpool spool = new SwappableSpool();
+    /** Uid to packages; a binder call, so worker only. The outbound ledger names a sender with it. */
+    private final PackageResolver packages;
     /** Outbound pipeline. Created in {@link #wire} with the rest of the services. */
     private volatile dev.nightjar.payload.capture.OutboundLedger ledger;
     private volatile dev.nightjar.payload.hooks.OutboundHooks outboundHooks;
@@ -135,6 +137,7 @@ public final class PayloadRuntime {
         this.clock = clock;
         this.worker = worker;
         this.env = env;
+        this.packages = packages == null ? PackageResolver.NONE : packages;
         this.bridge = bridge == null ? HookBackend.NONE : bridge;
         this.log = new PLog(clock, logSink);
         this.config = new ConfigStore(clock);
@@ -814,7 +817,8 @@ public final class PayloadRuntime {
      */
     private void wireOutbound() {
         dev.nightjar.payload.capture.OutboundLedger led = new dev.nightjar.payload.capture.OutboundLedger(clock, env,
-                counters, () -> config.settings().get(), session.sessionId());
+                counters, () -> config.settings().get(), session.sessionId(),
+                new dev.nightjar.payload.outbound.OutboundCallers(packages::packagesForUid));
         dev.nightjar.payload.firewall.OutboundGate gate =
                 new dev.nightjar.payload.firewall.OutboundGate(this::outboundPolicy, log);
         ledger = led;
@@ -903,6 +907,7 @@ public final class PayloadRuntime {
                 new dev.nightjar.payload.ipc.ControlHandler(new ControlTargetImpl(), log);
         dev.nightjar.payload.ipc.ControlBinder binder = new dev.nightjar.payload.ipc.ControlBinder(handler, gate);
         ipc.setControlBinder(binder.asControlBinder());
+        ipc.setAppWatch(new dev.nightjar.payload.ipc.BinderAppWatch());
         controlHandler = handler;
         dev.nightjar.payload.ipc.IpcLoop loop = new dev.nightjar.payload.ipc.IpcLoop(ipc);
         loop.start();

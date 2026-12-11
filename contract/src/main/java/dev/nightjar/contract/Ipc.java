@@ -43,6 +43,11 @@ public final class Ipc {
         public static final String HOOK_HEALTH = "hookHealth";
         public static final String DROPPED_COUNT = "droppedCount";
         public static final String CONTROL = "control";
+        /**
+         * {@code hello} reply, optional: a binder that lives as long as the app process. The payload links to its
+         * death and stops the periodic keepalive. An old app sends none; an old payload ignores it.
+         */
+        public static final String APP_ALIVE = "appAlive";
         public static final String USER_UNLOCKED = "userUnlocked";
         public static final String RULES = "rules";
         public static final String SETTINGS = "settings";

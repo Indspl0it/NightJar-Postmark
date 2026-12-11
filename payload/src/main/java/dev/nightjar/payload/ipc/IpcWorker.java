@@ -47,6 +47,24 @@ public final class IpcWorker {
 
     /** Most lines one {@code log} call carries; older ones are dropped, the ring is only 2,000 lines anyway. */
     static final int LOG_PUSH_MAX_LINES = 300;
+
+    /**
+     * Log lines go to the app only while the app process is known to be alive: within this time of the last reply.
+     * A {@code log} call on its own would start a stopped app process only to store routine lines.
+     */
+    static final long LOG_PIGGYBACK_MS = 30_000L;
+
+    /**
+     * Longest time new log lines wait for another call to ride on. It equals the keepalive, so in practice the lines go
+     * with the keepalive call and cause no extra app start. The control binder's {@code getLog} still reads them at once.
+     */
+    static final long LOG_MAX_WAIT_MS = KEEPALIVE_MS;
+
+    /**
+     * Minimum spacing of the line that reports app restarts. The app process is stopped and started many times a day;
+     * one line for each restart filled the 2,000-line ring and pushed the real evidence out.
+     */
+    static final long APP_RESTART_REPORT_MS = 6L * 60 * 60 * 1000;
     private long lastCallAtMs = Long.MIN_VALUE;
 
     private static final String TAG = "Ipc";
@@ -85,7 +103,33 @@ public final class IpcWorker {
             new java.util.concurrent.atomic.AtomicLong(-1L);
     private long lastCountersAtMs = Long.MIN_VALUE;
     private long lastLogSeq;
+    /** When unsent log lines were first seen, or {@link Long#MIN_VALUE} when none wait. */
+    private long logPendingSinceMs = Long.MIN_VALUE;
+    /** A log push failed: the next one goes after the backoff and does not wait for another call. */
+    private boolean logRetry;
+    /** App restarts ({@code UNKNOWN_SESSION} replies) since the last report line. */
+    private int appRestartsUnreported;
+    private long lastAppRestartReportAtMs = Long.MIN_VALUE;
+    /** The current handshake only renews the session after an app restart. */
+    private boolean renewingAfterAppRestart;
+    /** What the last "handshake ok" line said; a renewal with the same result writes no new line. */
+    private int loggedVersion = -1;
+    private boolean loggedContent;
     private volatile boolean healthDirty = true;
+
+    private volatile AppWatch appWatch;
+    /** The app gave a liveness binder in this session and the death link is set. IPC thread only. */
+    private boolean appWatched;
+    /** The app process is known to be stopped: no call goes out until there is something to deliver. */
+    private volatile boolean dormant;
+    /** Number of the current death link; a late callback of an older link is ignored. IPC thread only. */
+    private int watchGeneration;
+    /** The link number whose app process died, or -1. Written on a binder thread. */
+    private final java.util.concurrent.atomic.AtomicInteger diedGeneration =
+            new java.util.concurrent.atomic.AtomicInteger(-1);
+    /** The app said that its process started. Written on any thread. */
+    private final java.util.concurrent.atomic.AtomicBoolean appStarted =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
      * @param counters optional: {@code null} disables the {@code counters} call
@@ -131,6 +175,27 @@ public final class IpcWorker {
         this.gate = gate;
     }
 
+    /**
+     * The watcher for the liveness binder that a new app returns from {@code hello}. Without a watcher, or with an
+     * app that returns no such binder, the worker keeps the periodic keepalive.
+     */
+    public void setAppWatch(AppWatch watch) {
+        this.appWatch = watch;
+    }
+
+    /**
+     * An authenticated signal that the app process started. Safe from any thread; the caller must have verified
+     * that the sender is the app uid. The next {@link #tick()} does the handshake. The caller kicks the loop.
+     */
+    public void onAppStarted() {
+        appStarted.set(true);
+    }
+
+    /** True while the app process is known to be stopped and nothing waits for it. */
+    public boolean dormant() {
+        return dormant;
+    }
+
     /** Called on the worker after an event was sealed: starts the coalescing window. */
     public void onEventSealed() {
         // CAS, not a read-then-write: a seal racing with the end of a send must not be lost.
@@ -155,17 +220,70 @@ public final class IpcWorker {
         if (reason != null) resetSession(reason);
     }
 
+    /** IPC thread only: applies a death callback and an app-start signal. */
+    private void applyAppLiveness() {
+        int died = diedGeneration.getAndSet(-1);
+        if (died >= 0 && died == watchGeneration && appWatched) {
+            // Same as a restart that the worker found with UNKNOWN_SESSION, but found without a call.
+            resetSession(Ipc.Error.UNKNOWN_SESSION);
+            appWatched = false;
+            dormant = true;
+        }
+        if (appStarted.getAndSet(false) && !connected) {
+            dormant = false;
+            nextAttemptAtMs = 0;
+        }
+    }
+
+    private boolean worthWaking() {
+        return outbox.pendingCount() > 0 || healthDirty;
+    }
+
+    private void watchApp(IpcReply reply) {
+        appWatched = false;
+        final int generation = ++watchGeneration;
+        AppWatch watch = appWatch;
+        Object alive = reply.get(Ipc.Key.APP_ALIVE);
+        if (watch == null || alive == null) return;
+        try {
+            appWatched = watch.watch(alive, new Runnable() {
+                @Override
+                public void run() {
+                    diedGeneration.set(generation);
+                }
+            });
+        } catch (Throwable t) {
+            appWatched = false;
+        }
+    }
+
     /** IPC thread only. */
     private void resetSession(String reason) {
         connected = false;
         sessionId = null;
         contentAllowed = false;
         nextAttemptAtMs = 0;
+        dormant = false;
         backoff.reset();
         pin.reset();
         CallerGate g = gate;
         if (g != null) g.reset();
-        log.i(TAG, "Session reset: " + reason + ".");
+        if (!Ipc.Error.UNKNOWN_SESSION.equals(reason)) {
+            renewingAfterAppRestart = false;
+            log.i(TAG, "Session reset: " + reason + ".");
+            return;
+        }
+        // The app process was stopped and started again; its session lived in that process. This is routine and
+        // happens many times a day, so it is counted and reported at most once per APP_RESTART_REPORT_MS.
+        renewingAfterAppRestart = true;
+        appRestartsUnreported++;
+        long now = clock.elapsedMs();
+        if (lastAppRestartReportAtMs == Long.MIN_VALUE || now - lastAppRestartReportAtMs >= APP_RESTART_REPORT_MS) {
+            log.i(TAG, "Session reset: " + reason + ". App restarts since the last report: "
+                    + appRestartsUnreported + ".");
+            appRestartsUnreported = 0;
+            lastAppRestartReportAtMs = now;
+        }
     }
 
     /** One step of the worker. */
@@ -173,7 +291,11 @@ public final class IpcWorker {
         long now = clock.elapsedMs();
         try {
             applyInvalidateRequest();
+            applyAppLiveness();
             if (!connected) {
+                // The app process is stopped. Do not start it for routine work; the stored snapshot keeps the
+                // firewall working. An event or a hook-health change starts it.
+                if (dormant && !worthWaking()) return;
                 if (now < nextAttemptAtMs) return;
                 handshake(now);
                 return;
@@ -191,11 +313,12 @@ public final class IpcWorker {
                 sendHealth(now);
                 return;
             }
-            if (lastCallAtMs != Long.MIN_VALUE && now - lastCallAtMs >= KEEPALIVE_MS) {
+            // With a death link the worker knows when the app process stops; only an old app needs the keepalive.
+            if (!appWatched && lastCallAtMs != Long.MIN_VALUE && now - lastCallAtMs >= KEEPALIVE_MS) {
                 sendHealth(now);
                 return;
             }
-            sendLog(now);
+            if (logPushDue(now)) sendLog(now);
         } catch (Throwable t) {
             failed(IpcException.Kind.FAILURE, "unexpected", t, now);
         }
@@ -205,8 +328,10 @@ public final class IpcWorker {
     public long nextDelayMs() {
         long now = clock.elapsedMs();
         long wait;
-        if (invalidateRequest.get() != null) {
+        if (invalidateRequest.get() != null || appStarted.get() || diedGeneration.get() >= 0) {
             wait = 0;
+        } else if (!connected && dormant && !worthWaking()) {
+            wait = IDLE_POLL_MS;
         } else if (!connected || nextAttemptAtMs > now) {
             wait = nextAttemptAtMs - now;
         } else if (eventsReady(now) || countersDue(now) || healthDirty) {
@@ -276,12 +401,20 @@ public final class IpcWorker {
         sessionId = session.sessionId();
         sendVersion = Math.min(session.ipcVersion(), Ipc.VERSION);
         connected = true;
+        dormant = false;
         nextAttemptAtMs = 0;
         backoff.onSuccess();
+        watchApp(reply);
         if (contentAllowed) apply(session);
         healthDirty = true;
         if (outbox.pendingCount() > 0) dirtySinceMs.compareAndSet(-1L, now);
-        log.i(TAG, "handshake ok version=" + sendVersion + " content=" + contentAllowed);
+        boolean sameResult = sendVersion == loggedVersion && contentAllowed == loggedContent;
+        if (!(renewingAfterAppRestart && sameResult)) {
+            log.i(TAG, "handshake ok version=" + sendVersion + " content=" + contentAllowed);
+            loggedVersion = sendVersion;
+            loggedContent = contentAllowed;
+        }
+        renewingAfterAppRestart = false;
     }
 
     private void apply(Handshake.Session session) {
@@ -482,6 +615,23 @@ public final class IpcWorker {
         backoff.onSuccess();
     }
 
+    /**
+     * True when unsent log lines can go now: the app answered a moment ago (so the call starts no process), a failed
+     * push is due again, or the lines waited {@link #LOG_MAX_WAIT_MS}.
+     */
+    private boolean logPushDue(long now) {
+        if (logs == null) return false;
+        if (logs.latestSeq() <= lastLogSeq) {
+            logPendingSinceMs = Long.MIN_VALUE;
+            logRetry = false;
+            return false;
+        }
+        if (logPendingSinceMs == Long.MIN_VALUE) logPendingSinceMs = now;
+        if (logRetry) return true;
+        if (lastCallAtMs != Long.MIN_VALUE && now - lastCallAtMs <= LOG_PIGGYBACK_MS) return true;
+        return now - logPendingSinceMs >= LOG_MAX_WAIT_MS;
+    }
+
     private void sendLog(long now) {
         if (logs == null) return;
         long latest = logs.latestSeq();
@@ -489,12 +639,15 @@ public final class IpcWorker {
         String json = logs.linesJson(lastLogSeq, latest, LOG_PUSH_MAX_LINES);
         if (json == null || json.isEmpty() || "[]".equals(json)) {
             lastLogSeq = latest;
+            logPendingSinceMs = Long.MIN_VALUE;
+            logRetry = false;
             return;
         }
         IpcReply reply;
         try {
             reply = call(sessionRequest(Ipc.Method.LOG).put(Ipc.Key.LINES, json));
         } catch (IpcException e) {
+            logRetry = true;
             failed(e.kind(), e.getMessage(), e, now);
             return;
         }
@@ -505,10 +658,13 @@ public final class IpcWorker {
         String error = reply.getString(Ipc.Key.ERROR);
         if (error != null) {
             // The sequence moves only after a delivered push.
+            logRetry = true;
             failed(IpcException.Kind.FAILURE, "log refused with " + error, null, now);
             return;
         }
         lastLogSeq = latest;
+        logPendingSinceMs = Long.MIN_VALUE;
+        logRetry = false;
         nextAttemptAtMs = 0;
         backoff.onSuccess();
     }
