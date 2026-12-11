@@ -2,6 +2,7 @@ package dev.nightjar.app.feature.settings
 
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
+import android.os.VibratorManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,13 +31,19 @@ import dev.nightjar.contract.ClassId
 import dev.nightjar.contract.Severity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -93,11 +100,27 @@ sealed interface SettingsEvent {
     data object SaveFailed : SettingsEvent
 }
 
+/** The read of the stored settings: not finished, finished, or not finished in time. */
+enum class SettingsLoad { LOADING, READY, FAILED }
+
+/**
+ * What this phone has, for the rows that need it. Null means "not read": the row then stays usable, and the write
+ * path makes its own check.
+ */
+data class SettingsCapabilities(
+    /** A screen lock or a strong biometric exists, so App lock can work. */
+    val screenLock: Boolean? = null,
+    /** The phone has a vibration motor, so haptic feedback can work. */
+    val vibrator: Boolean? = null,
+)
+
 data class SettingsUiState(
     val settings: Settings = Settings(),
     val dialog: SettingsDialog? = null,
     val busy: Boolean = false,
     val deleteAllError: Boolean = false,
+    val load: SettingsLoad = SettingsLoad.LOADING,
+    val capabilities: SettingsCapabilities = SettingsCapabilities(),
 )
 
 /**
@@ -122,7 +145,8 @@ class SettingsViewModel
         private val appLock: AppLockController,
         private val clock: Clock,
         @ApplicationContext private val context: Context,
-    ) : ViewModel() {
+    ) : ViewModel(),
+        SettingsEdits {
         private val dialog = MutableStateFlow<SettingsDialog?>(null)
         private val busy = MutableStateFlow(false)
         private val deleteAllError = MutableStateFlow(false)
@@ -130,14 +154,65 @@ class SettingsViewModel
 
         val events = channel.receiveAsFlow()
 
+        private val loadAttempt = MutableStateFlow(0)
+        private val capabilities = MutableStateFlow(SettingsCapabilities())
+
+        /**
+         * The store reads its file again by itself until the read works (the file is not readable before the first
+         * unlock). After [LOAD_TIMEOUT_MS] without a snapshot the screen shows the failed state; [retryLoad] starts the
+         * wait again. A snapshot that arrives later still gives [SettingsLoad.READY].
+         */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val load: Flow<SettingsLoad> =
+            loadAttempt.flatMapLatest {
+                store.loaded.transformLatest<Boolean, SettingsLoad> { ready ->
+                    if (ready) {
+                        emit(SettingsLoad.READY)
+                    } else {
+                        emit(SettingsLoad.LOADING)
+                        delay(LOAD_TIMEOUT_MS)
+                        emit(SettingsLoad.FAILED)
+                    }
+                }
+            }
+
         val state: StateFlow<SettingsUiState> =
             combine(store.settings, dialog, busy, deleteAllError) { settings, open, isBusy, error ->
                 SettingsUiState(settings, open, isBusy, error)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+            }.combine(load) { ui, loadState -> ui.copy(load = loadState) }
+                .combine(capabilities) { ui, device -> ui.copy(capabilities = device) }
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.WhileSubscribed(5_000),
+                    // The first frame shows the snapshot the store has now, not the defaults.
+                    SettingsUiState(
+                        settings = store.settings.value,
+                        load = if (store.loaded.value) SettingsLoad.READY else SettingsLoad.LOADING,
+                    ),
+                )
+
+        /** Waits for the stored settings again, after the failed state. */
+        fun retryLoad() = loadAttempt.update { it + 1 }
+
+        /**
+         * Reads what the phone has (screen lock, vibration motor). The screen calls it on each resume, because the user
+         * can set a screen lock in the system settings and come back.
+         */
+        fun refreshCapabilities() {
+            viewModelScope.launch {
+                capabilities.value =
+                    withContext(Dispatchers.Default) {
+                        SettingsCapabilities(
+                            screenLock = runCatching { credentialAvailable() }.getOrNull(),
+                            vibrator = runCatching { vibratorAvailable() }.getOrNull(),
+                        )
+                    }
+            }
+        }
 
         // ------------------------------------------------------------------ mode and appearance
 
-        fun requestMode(mode: UiMode) {
+        override fun requestMode(mode: UiMode) {
             viewModelScope.launch {
                 // The stored value, not the screen state: the screen state is the default until the first emission.
                 val current = store.current().mode
@@ -150,57 +225,57 @@ class SettingsViewModel
             }
         }
 
-        fun setTheme(theme: ThemeMode) = write { store.setTheme(theme) }
+        override fun setTheme(theme: ThemeMode) = write { store.setTheme(theme) }
 
-        fun setDynamicColor(enabled: Boolean) = write { store.setDynamicColor(enabled) }
+        override fun setDynamicColor(enabled: Boolean) = write { store.setDynamicColor(enabled) }
 
-        fun setAutoReview(enabled: Boolean) = write { store.setAutoReview(enabled) }
+        override fun setAutoReview(enabled: Boolean) = write { store.setAutoReview(enabled) }
 
-        fun setAccent(accent: NjAccent) = write { store.setAccent(accent) }
+        override fun setAccent(accent: NjAccent) = write { store.setAccent(accent) }
 
         /** Off also clears an old [ThemeMode.BLACK], so the switch and the theme agree. */
-        fun setTrueBlack(enabled: Boolean) =
+        override fun setTrueBlack(enabled: Boolean) =
             write {
                 store.edit {
                     it.copy(trueBlack = enabled, theme = if (!enabled && it.theme == ThemeMode.BLACK) ThemeMode.DARK else it.theme)
                 }
             }
 
-        fun setFloatingBar(enabled: Boolean) = write { store.setFloatingBar(enabled) }
+        override fun setFloatingBar(enabled: Boolean) = write { store.setFloatingBar(enabled) }
 
-        fun setListAnimations(enabled: Boolean) = write { store.setListAnimations(enabled) }
+        override fun setListAnimations(enabled: Boolean) = write { store.setListAnimations(enabled) }
 
-        fun setListBounce(enabled: Boolean) = write { store.setListBounce(enabled) }
+        override fun setListBounce(enabled: Boolean) = write { store.setListBounce(enabled) }
 
-        fun setReduceMotion(enabled: Boolean) = write { store.setReduceMotion(enabled) }
+        override fun setReduceMotion(enabled: Boolean) = write { store.setReduceMotion(enabled) }
 
-        fun setHaptics(enabled: Boolean) = write { store.setHaptics(enabled) }
+        override fun setHaptics(enabled: Boolean) = write { store.setHaptics(enabled) }
 
         // ------------------------------------------------------------------ notifications
 
-        fun setNotifySuspicious(enabled: Boolean) = write { store.setNotifySuspicious(enabled) }
+        override fun setNotifySuspicious(enabled: Boolean) = write { store.setNotifySuspicious(enabled) }
 
-        fun setNotifyNotable(enabled: Boolean) = write { store.setNotifyNotable(enabled) }
+        override fun setNotifyNotable(enabled: Boolean) = write { store.setNotifyNotable(enabled) }
 
-        fun setNotifyCb(enabled: Boolean) = write { store.setNotifyCb(enabled) }
+        override fun setNotifyCb(enabled: Boolean) = write { store.setNotifyCb(enabled) }
 
-        fun setDigest(mode: DigestMode) = write { store.setNotifyDigest(mode) }
+        override fun setDigest(mode: DigestMode) = write { store.setNotifyDigest(mode) }
 
-        fun setRateLimit(minutes: Int) = write { store.setNotifyRateLimit(minutes) }
+        override fun setRateLimit(minutes: Int) = write { store.setNotifyRateLimit(minutes) }
 
         // ------------------------------------------------------------------ detectors
 
-        fun setSilentCount(count: Int) = write { store.setDetectSilentCount(count) }
+        override fun setSilentCount(count: Int) = write { store.setDetectSilentCount(count) }
 
-        fun setSilentWindow(minutes: Int) = write { store.setDetectSilentWindow(minutes) }
+        override fun setSilentWindow(minutes: Int) = write { store.setDetectSilentWindow(minutes) }
 
-        fun setSilentNewSender(enabled: Boolean) = write { store.setDetectSilentNewSender(enabled) }
+        override fun setSilentNewSender(enabled: Boolean) = write { store.setDetectSilentNewSender(enabled) }
 
-        fun setSilentRoaming(enabled: Boolean) = write { store.setDetectSilentRoaming(enabled) }
+        override fun setSilentRoaming(enabled: Boolean) = write { store.setDetectSilentRoaming(enabled) }
 
-        fun setSuplGrace(minutes: Int) = write { store.setDetectSuplGrace(minutes) }
+        override fun setSuplGrace(minutes: Int) = write { store.setDetectSuplGrace(minutes) }
 
-        fun requestSeverity(classId: ClassId) {
+        override fun requestSeverity(classId: ClassId) {
             dialog.value = SettingsDialog.Severity(classId)
         }
 
@@ -214,25 +289,25 @@ class SettingsViewModel
 
         // ------------------------------------------------------------------ outbound and broadcasts
 
-        fun setOutgoingEnabled(enabled: Boolean) = write { store.setOutgoingEnabled(enabled) }
+        override fun setOutgoingEnabled(enabled: Boolean) = write { store.setOutgoingEnabled(enabled) }
 
-        fun setOutgoingLogVisible(enabled: Boolean) = write { store.setOutgoingLogVisible(enabled) }
+        override fun setOutgoingLogVisible(enabled: Boolean) = write { store.setOutgoingLogVisible(enabled) }
 
-        fun setCbLog(enabled: Boolean) = write { store.setCbLog(enabled) }
+        override fun setCbLog(enabled: Boolean) = write { store.setCbLog(enabled) }
 
-        fun setCbAllChannels(enabled: Boolean) = write { store.setCbAllChannels(enabled) }
+        override fun setCbAllChannels(enabled: Boolean) = write { store.setCbAllChannels(enabled) }
 
         // ------------------------------------------------------------------ privacy and data
 
-        fun setMaskNumbers(enabled: Boolean) = write { store.setMaskNumbers(enabled) }
+        override fun setMaskNumbers(enabled: Boolean) = write { store.setMaskNumbers(enabled) }
 
-        fun setHideInNotifications(enabled: Boolean) = write { store.setHideInNotifications(enabled) }
+        override fun setHideInNotifications(enabled: Boolean) = write { store.setHideInNotifications(enabled) }
 
-        fun setBlockScreenshots(enabled: Boolean) = write { store.setBlockScreenshots(enabled) }
+        override fun setBlockScreenshots(enabled: Boolean) = write { store.setBlockScreenshots(enabled) }
 
-        fun setLockTimeout(timeout: LockTimeout) = write { store.setLockTimeout(timeout) }
+        override fun setLockTimeout(timeout: LockTimeout) = write { store.setLockTimeout(timeout) }
 
-        fun setAppLock(enabled: Boolean) {
+        override fun setAppLock(enabled: Boolean) {
             if (!enabled) {
                 write { store.setAppLock(false) }
                 return
@@ -252,7 +327,7 @@ class SettingsViewModel
          * Shortening retention deletes now, so the count is shown first. Choosing "Delete" applies the
          * new value and runs housekeeping; Cancel leaves the previous value untouched.
          */
-        fun requestRetention(target: Retention) {
+        override fun requestRetention(target: Retention) {
             viewModelScope.launch {
                 val current = store.current().retention
                 if (target == current) return@launch
@@ -334,7 +409,7 @@ class SettingsViewModel
             if (!busy.value) dialog.value = null
         }
 
-        fun requestDeleteAll() {
+        override fun requestDeleteAll() {
             deleteAllError.value = false
             dialog.value = SettingsDialog.DeleteAll
         }
@@ -366,12 +441,12 @@ class SettingsViewModel
             }
         }
 
-        fun requestRemoveModule() {
+        override fun requestRemoveModule() {
             dialog.value = SettingsDialog.RemoveModule
         }
 
         /** Opens only when no call is active and safe mode is off ([PhoneWatchdog.restartBlock]). */
-        fun requestRestartPhone() {
+        override fun requestRestartPhone() {
             viewModelScope.launch {
                 when (val block = withContext(Dispatchers.IO) { watchdog.restartBlock() }) {
                     null -> {
@@ -408,12 +483,12 @@ class SettingsViewModel
 
         // ------------------------------------------------------------------ advanced
 
-        fun setDebugLogging(enabled: Boolean) = write { store.setDebugLogging(enabled) }
+        override fun setDebugLogging(enabled: Boolean) = write { store.setDebugLogging(enabled) }
 
         /** [undoable] is false when the snackbar's Undo calls this, so the undo snackbar has no Undo of its own. */
-        fun setSafeMode(
+        override fun setSafeMode(
             enabled: Boolean,
-            undoable: Boolean = true,
+            undoable: Boolean,
         ) {
             write {
                 store.setSafeMode(enabled)
@@ -434,6 +509,9 @@ class SettingsViewModel
             ) == BiometricManager.BIOMETRIC_SUCCESS
         }
 
+        private fun vibratorAvailable(): Boolean =
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator?.hasVibrator() ?: false
+
         private fun write(block: suspend () -> Unit) {
             viewModelScope.launch {
                 try {
@@ -444,5 +522,10 @@ class SettingsViewModel
                     channel.send(SettingsEvent.SaveFailed)
                 }
             }
+        }
+
+        private companion object {
+            /** How long the screen shows the loading state before it shows the failed state. */
+            const val LOAD_TIMEOUT_MS = 5_000L
         }
     }

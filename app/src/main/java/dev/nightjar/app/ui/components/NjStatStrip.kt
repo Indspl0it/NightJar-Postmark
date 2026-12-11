@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,21 +28,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.nightjar.app.R
 import dev.nightjar.app.core.settings.ThemeMode
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
 
-/** Radius of the 32 dp icon square in a stat column. */
-private val StatIconShape =
-    androidx.compose.foundation.shape
-        .RoundedCornerShape(10.dp)
+/** The 32 dp icon holder in a stat column is a circle. */
+private val StatIconShape = androidx.compose.foundation.shape.CircleShape
 
 /**
- * One card with equal columns (the screens use 4). Each column is a button: an icon in a 32 dp square, the number in
- * 26 sp bold and the label in 12 sp. TalkBack reads "label, number". Do not use a 2 by 2 grid of large tiles.
+ * One card with equal columns (the screens use 4). Each column is a button: an icon in a 32 dp circle, the number in
+ * 24 sp tabular numerals and the label in 13 sp. TalkBack reads "label, number". The icons are neutral: a stat column is
+ * not a place for a severity colour, so [NjStat.tint] is used only when it is the accent.
  */
 @Composable
 fun NjStatStrip(
@@ -50,7 +50,9 @@ fun NjStatStrip(
 ) {
     NjCard(modifier = modifier, padding = NjSpacing.s) {
         Row {
-            stats.forEach { stat -> StatColumn(stat, Modifier.weight(1f)) }
+            stats.forEachIndexed { index, stat ->
+                key(index) { StatColumn(stat, Modifier.weight(1f)) }
+            }
         }
     }
 }
@@ -81,14 +83,19 @@ private fun StatColumn(
         // The merged description above replaces the child texts, so the icon and texts stay out of the tree.
         Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(32.dp).clip(StatIconShape).background(roles.s2),
+                Modifier.size(32.dp).clip(StatIconShape).background(roles.s3),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(stat.icon, contentDescription = null, tint = stat.tint, modifier = Modifier.size(18.dp))
+                Icon(
+                    stat.icon,
+                    contentDescription = null,
+                    tint = if (stat.tint == roles.acc) roles.acc else roles.mu,
+                    modifier = Modifier.size(18.dp),
+                )
             }
             Text(
                 text = stat.value.toString(),
-                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 32.sp),
+                style = NjType.statValue,
                 color = roles.tx,
                 maxLines = 1,
                 modifier = Modifier.padding(top = NjSpacing.s),
@@ -97,7 +104,7 @@ private fun StatColumn(
                 text = stat.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = roles.mu,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )

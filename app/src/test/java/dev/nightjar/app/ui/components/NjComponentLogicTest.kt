@@ -1,7 +1,6 @@
 package dev.nightjar.app.ui.components
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import dev.nightjar.app.domain.ClassFamily
 import dev.nightjar.app.ui.theme.NjAccent
 import dev.nightjar.app.ui.theme.NjSurfaceMode
@@ -19,11 +18,10 @@ class NjComponentLogicTest {
     private val light = njRoles(NjSurfaceMode.LIGHT, NjAccent.NIGHT_BLUE.light)
 
     @Test
-    fun `allow hold and block use ok amb and hi in both themes`() {
+    fun `allow hold and block use the main text colour in both themes`() {
+        // Colour budget: an action label is never coloured. Severity colour stays on the badge, tag and row glyph.
         listOf(dark, light).forEach { roles ->
-            assertEquals(roles.ok, njActionColor(roles, NjAction.ALLOW))
-            assertEquals(roles.amb, njActionColor(roles, NjAction.HOLD))
-            assertEquals(roles.hi, njActionColor(roles, NjAction.BLOCK))
+            NjAction.entries.forEach { assertEquals(roles.tx, njActionColor(roles, it)) }
         }
     }
 
@@ -34,15 +32,17 @@ class NjComponentLogicTest {
     }
 
     @Test
-    fun `severity colours follow info mu notable amb suspicious sus`() {
+    fun `severity colours follow info mu notable tx suspicious sus high hi`() {
         assertEquals(dark.mu, severityColor(dark, Severity.INFO))
-        assertEquals(dark.amb, severityColor(dark, Severity.NOTABLE))
+        assertEquals(dark.tx, severityColor(dark, Severity.NOTABLE))
         assertEquals(dark.sus, severityColor(dark, Severity.SUSPICIOUS))
+        assertEquals(dark.hi, severityColor(dark, Severity.HIGH))
     }
 
     @Test
-    fun `badge fill is the colour mixed into s1`() {
-        assertEquals(lerp(dark.s1, dark.hi, 0.16f), badgeContainer(dark, dark.hi))
+    fun `badge fill is the neutral s3 for every colour`() {
+        assertEquals(dark.s3, badgeContainer(dark, dark.hi))
+        assertEquals(light.s3, badgeContainer(light, light.ok))
         assertNotEquals(Color.Unspecified, badgeContainer(light, light.ok))
     }
 

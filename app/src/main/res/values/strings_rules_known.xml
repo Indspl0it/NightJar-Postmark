@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rules_order_note">NightJar reads the rules from top to bottom. The first rule that matches a message decides the result. Move a rule up to give it priority.</string>
+    <string name="rules_add_rule">Add a rule</string>
+    <string name="rules_empty_presets_note">The preset already sets an action for each message type. Add a rule only for a specific sender, port or SIM.</string>
+    <string name="rules_sentence_allow">Shows these messages: %1$s.</string>
+    <string name="rules_sentence_notify">Shows these messages and tells you: %1$s.</string>
+    <string name="rules_sentence_hold">Puts these messages on hold: %1$s.</string>
+    <string name="rules_sentence_block">Blocks these messages: %1$s.</string>
+
+    <!-- Known senders, trusted apps and mutes -->
+    <string name="known_note_senders">A known sender lowers the rating of its messages by one level. Rules still apply.</string>
+    <string name="known_note_apps">The messages that a trusted app sends or injects get the rating Normal.</string>
+    <string name="known_note_mutes">A mute stops the notifications for a sender or a type. NightJar records the messages.</string>
+    <string name="known_search">Search this list</string>
+    <string name="known_search_none_title">No entries found</string>
+    <string name="known_search_none_body">Change the search text.</string>
+    <string name="known_search_clear">Clear search</string>
+    <string name="known_empty_senders_title">No known senders</string>
+    <string name="known_empty_senders_body">Add a sender here, or mark a sender as known from a message.</string>
+    <string name="known_empty_mutes_title">No mutes</string>
+    <string name="known_empty_mutes_body">Mute a sender in Messages.</string>
+    <string name="known_open_messages">Open Messages</string>
+
+    <!-- Trusted apps picker -->
+    <string name="trusted_filter_empty_title">No apps in this filter</string>
+    <string name="trusted_filter_empty_body">Select All to see every app.</string>
+    <string name="trusted_show_all">Show all apps</string>
+    <string name="trusted_none_title">No apps</string>
+    <string name="trusted_none_body">Android returned an empty list of apps.</string>
+    <string name="trusted_load_failed_body">No change was made.</string>
+    <string name="trusted_saving">Saving</string>
+    <plurals name="trusted_changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
+
+    <!-- Rule editor -->
+    <string name="rule_edit_summary">Summary</string>
+    <string name="rule_edit_summary_none">Select a type to see the summary.</string>
+    <string name="rule_edit_summary_off">The rule is off. NightJar does not apply it.</string>
+    <string name="rule_edit_section_action">Action</string>
+    <string name="rule_edit_from_hint">Sender number or sender id</string>
+    <string name="rule_edit_more_conditions">More conditions</string>
+    <string name="rule_edit_all_conditions_added">All conditions are in the rule.</string>
+    <string name="rule_edit_not_found_title">Rule not found</string>
+    <string name="rule_edit_save_reason_type">Select a type. Then save.</string>
+    <string name="rule_edit_save_reason_saving">Saving</string>
+    <plurals name="rule_edit_save_reason_errors">
+        <item quantity="one">Correct %1$d error. Then save.</item>
+        <item quantity="other">Correct %1$d errors. Then save.</item>
+    </plurals>
+    <string name="rule_edit_history_title">Recorded messages</string>
+    <plurals name="rule_edit_history_of">
+        <item quantity="one">Matches %1$d of %2$d recorded message.</item>
+        <item quantity="other">Matches %1$d of %2$d recorded messages.</item>
+    </plurals>
+    <plurals name="rule_edit_history_no_match">
+        <item quantity="one">Matches 0 of %1$d recorded message.</item>
+        <item quantity="other">Matches 0 of %1$d recorded messages.</item>
+    </plurals>
+    <string name="rule_edit_history_no_sample">0 recorded messages of the selected types in the last %1$d days.</string>
+    <string name="rule_edit_history_limit">Sample: the messages of the selected types and SIM that NightJar recorded in the last %1$d days. Other messages can match.</string>
+    <string name="rule_edit_history_pending">Reading the recorded messages.</string>
+    <string name="rule_edit_history_failed">NightJar cannot read the recorded messages.</string>
+    <string name="rule_edit_history_blocked">Correct the errors to see the matches.</string>
+    <string name="rule_edit_history_latest">Latest matches</string>
+    <string name="rule_edit_history_no_sender">No sender</string>
+    <string name="rule_edit_test_title">PDU test</string>
+</resources>

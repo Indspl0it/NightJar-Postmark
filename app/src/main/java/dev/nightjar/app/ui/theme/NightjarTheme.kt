@@ -17,124 +17,121 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import dev.nightjar.app.core.settings.ThemeMode
 import dev.nightjar.app.domain.text.MapStrings
 import dev.nightjar.app.ui.text.LocalStrings
 
 /**
- * The Material colour scheme for a set of roles (redesign 7.1). The Material surface roles map to the Nightjar roles:
- * `surface` = `bg`, the containers = `s1` `s2` `s3`, `onSurface` = `tx`, `onSurfaceVariant` = `mu`, `primary` = `acc` and
- * `error` = `hi`. The accent may come from the wallpaper (Monet); everything else is fixed.
+ * The Material colour scheme for a set of roles. The Material surface roles map to the Nightjar roles: `surface` = `bg`,
+ * the containers = `s1` `s2` `s3`, `onSurface` = `tx`, `onSurfaceVariant` = `mu` and `primary` = `acc`. The accent may
+ * come from the wallpaper (Monet); everything else is fixed.
+ *
+ * The error roles are neutral on purpose (`error` = `tx`, `errorContainer` = `s3`): a Material error state cannot paint
+ * red, because red is kept for the few severity marks of the colour budget. No role adds an elevation tint
+ * (`surfaceTint` = `bg`). The fixed roles are set too, or they would keep the Material baseline purple.
  */
 internal fun njColorScheme(roles: NjRoles): ColorScheme {
-    val onAccent = if (roles.isDark) Color(0xFF0A0E15) else Color.White
-    val accContainer = lerp(roles.s1, roles.acc, 0.22f)
-    val errorContainer = lerp(roles.s1, roles.hi, 0.22f)
     val base = if (roles.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = roles.acc,
-        onPrimary = onAccent,
-        primaryContainer = accContainer,
-        onPrimaryContainer = roles.tx,
+        onPrimary = roles.onAcc,
+        primaryContainer = roles.accContainer,
+        onPrimaryContainer = roles.acc,
+        inversePrimary = roles.accContainer,
         secondary = roles.acc,
-        onSecondary = onAccent,
-        secondaryContainer = roles.s3,
-        onSecondaryContainer = roles.tx,
-        tertiary = roles.acc,
-        onTertiary = onAccent,
+        onSecondary = roles.onAcc,
+        secondaryContainer = roles.accContainer,
+        onSecondaryContainer = roles.acc,
+        tertiary = roles.mu,
+        onTertiary = roles.bg,
         tertiaryContainer = roles.s3,
         onTertiaryContainer = roles.tx,
         background = roles.bg,
         onBackground = roles.tx,
         surface = roles.bg,
         onSurface = roles.tx,
-        surfaceVariant = roles.s2,
+        surfaceVariant = roles.s3,
         onSurfaceVariant = roles.mu,
-        surfaceTint = roles.acc,
-        surfaceBright = roles.s2,
-        surfaceDim = roles.bg,
+        surfaceTint = roles.bg,
+        inverseSurface = roles.tx,
+        inverseOnSurface = roles.bg,
+        error = roles.tx,
+        onError = roles.bg,
+        errorContainer = roles.s3,
+        onErrorContainer = roles.tx,
+        outline = roles.tx4,
+        outlineVariant = roles.line,
+        scrim = roles.scrim,
+        surfaceBright = if (roles.isDark) roles.s4 else roles.bg,
+        surfaceDim = if (roles.isDark) roles.bg else roles.s3,
         surfaceContainerLowest = roles.bg,
         surfaceContainerLow = roles.s1,
         surfaceContainer = roles.s1,
         surfaceContainerHigh = roles.s2,
         surfaceContainerHighest = roles.s3,
-        outline = roles.mu,
-        outlineVariant = roles.line,
-        error = roles.hi,
-        onError = onAccent,
-        errorContainer = errorContainer,
-        onErrorContainer = roles.tx,
+        primaryFixed = roles.acc,
+        primaryFixedDim = roles.accContainer,
+        onPrimaryFixed = roles.onAcc,
+        onPrimaryFixedVariant = roles.tx,
+        secondaryFixed = roles.acc,
+        secondaryFixedDim = roles.accContainer,
+        onSecondaryFixed = roles.onAcc,
+        onSecondaryFixedVariant = roles.tx,
+        tertiaryFixed = roles.mu,
+        tertiaryFixedDim = roles.s3,
+        onTertiaryFixed = roles.bg,
+        onTertiaryFixedVariant = roles.tx,
     )
 }
 
-/** M3 Expressive shape scale. */
+/**
+ * The Material shape scale, mapped to [NjShape]: extra small = field (14 dp), small = list tile (16 dp), medium = code
+ * box (18 dp), large = tile (22 dp), extra large = large container (28 dp; sheets and dialogs).
+ */
 val NightjarShapes: Shapes =
     Shapes(
-        extraSmall =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(4.dp),
-        small =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(8.dp),
-        medium =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(12.dp),
-        large =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(16.dp),
-        extraLarge =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(28.dp),
+        extraSmall = NjShape.field,
+        small = NjShape.listTile,
+        medium = NjShape.codeBox,
+        large = NjShape.tile,
+        extraLarge = NjShape.largeContainer,
     )
 
 /**
- * A text style in the Android system font. The app bundles no font: every style uses [FontFamily.Default], at
- * the sizes, weights and line heights of redesign 7.3.
- */
-private fun sys(
-    size: Int,
-    weight: FontWeight,
-    line: Int = size + 6,
-) = TextStyle(fontFamily = FontFamily.Default, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
-
-/**
- * Type scale (redesign 7.3). Large title = `displaySmall`, card title and big numbers = `headlineMedium` and
- * `headlineSmall`, section title = `titleLarge`, row title = `titleMedium`, body = `bodyMedium`, secondary = `bodySmall`
- * and `labelLarge`, badge and label = `labelMedium`. `labelSmall` stays monospace, for hex and codes.
+ * The Material type scale, built from [NjType]. Weights are 400 and 500 only, every style has tabular numerals and no
+ * label is smaller than 13 sp. Large title = `displaySmall`, large number = `displayMedium` and `headlineMedium`, header
+ * card title = `headlineSmall`, sheet and state title = `titleLarge`, card and row title = `titleMedium`, section label =
+ * `titleSmall`, body = `bodyMedium`, sub-line = `bodySmall`, button = `labelLarge`, tag = `labelMedium`. `labelSmall` is
+ * monospace, for hex, codes and raw data.
  */
 val NightjarTypography: Typography =
     Typography().let { base ->
         base.copy(
-            // A larger title sat off the line of the top-right icons. It is
-            // 28 sp, and the glyphs are centred in the line box (no extra top or bottom space), so the title centre
-            // matches the icon centre in the title row.
+            displayLarge = NjType.bigNumber,
+            displayMedium = NjType.bigNumber,
+            // The glyphs are centred in the line box (no extra top or bottom space), so the title centre matches the
+            // icon centre in the title row.
             displaySmall =
-                sys(28, FontWeight.Bold, line = 34).copy(
+                NjType.headline.copy(
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                 ),
-            headlineMedium = sys(30, FontWeight.Bold, line = 36),
-            headlineSmall = sys(28, FontWeight.Bold, line = 34),
-            titleLarge = sys(18, FontWeight.Bold, line = 24),
-            titleMedium = sys(15, FontWeight.SemiBold, line = 21),
-            titleSmall = sys(14, FontWeight.SemiBold, line = 20),
-            bodyLarge = sys(15, FontWeight.Normal, line = 22),
-            bodyMedium = sys(14, FontWeight.Normal, line = 21),
-            bodySmall = sys(13, FontWeight.Normal, line = 18),
-            labelLarge = sys(13, FontWeight.Medium, line = 18),
-            labelMedium = sys(12, FontWeight.SemiBold, line = 16),
-            labelSmall = base.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            headlineLarge = NjType.headline,
+            headlineMedium = NjType.headline,
+            headlineSmall = NjType.heroTitle,
+            titleLarge = NjType.sheetTitle,
+            titleMedium = NjType.cardTitle,
+            titleSmall = NjType.section,
+            bodyLarge = NjType.bodyLarge,
+            bodyMedium = NjType.body,
+            bodySmall = NjType.sub,
+            labelLarge = NjType.button,
+            labelMedium = NjType.tag,
+            labelSmall = NjType.mono,
         )
     }
 

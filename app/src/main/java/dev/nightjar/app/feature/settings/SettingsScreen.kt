@@ -1,17 +1,17 @@
 package dev.nightjar.app.feature.settings
 
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -19,43 +19,39 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.nightjar.app.R
+import dev.nightjar.app.core.permission.RuntimePermission
+import dev.nightjar.app.core.permission.channelSettingsIntent
+import dev.nightjar.app.core.permission.notificationSettingsIntent
+import dev.nightjar.app.core.permission.permissionState
+import dev.nightjar.app.core.permission.shouldShowRationale
 import dev.nightjar.app.core.settings.DigestMode
 import dev.nightjar.app.core.settings.LockTimeout
 import dev.nightjar.app.core.settings.Retention
 import dev.nightjar.app.core.settings.Settings
-import dev.nightjar.app.domain.ClassRegistry
 import dev.nightjar.app.domain.notify.ChannelId
 import dev.nightjar.app.domain.protection.ModuleFailure
+import dev.nightjar.app.feature.diagnostics.DeviceStatusContent
+import dev.nightjar.app.feature.diagnostics.DeviceStatusViewModel
 import dev.nightjar.app.feature.diagnostics.SendDiagnosticsDialog
-import dev.nightjar.app.feature.known.KnownTab
 import dev.nightjar.app.feature.protection.RestartBlock
 import dev.nightjar.app.feature.rules.classLabelRes
-import dev.nightjar.app.ui.components.NjCaption
 import dev.nightjar.app.ui.components.NjChoiceSheet
 import dev.nightjar.app.ui.components.NjDialog
-import dev.nightjar.app.ui.components.NjGroup
-import dev.nightjar.app.ui.components.NjListRow
 import dev.nightjar.app.ui.components.NjOption
-import dev.nightjar.app.ui.components.NjRowDivider
-import dev.nightjar.app.ui.components.NjSectionHeader
-import dev.nightjar.app.ui.components.NjSwitchRow
 import dev.nightjar.app.ui.components.NjTextField
-import dev.nightjar.app.ui.components.NjVerdictChip
-import dev.nightjar.app.ui.components.familyLabel
-import dev.nightjar.app.ui.components.njEnter
 import dev.nightjar.app.ui.mode.LocalIsResearcher
 import dev.nightjar.app.ui.nav.NavActions
 import dev.nightjar.app.ui.nav.Route
-import dev.nightjar.app.ui.theme.NjSpacing
+import dev.nightjar.app.ui.theme.findActivity
 import dev.nightjar.contract.Severity
 import android.provider.Settings as AndroidSettings
 
@@ -64,16 +60,62 @@ internal class DialogSpec(
     val content: @Composable (dismiss: () -> Unit) -> Unit,
 )
 
-/** Everything a settings page needs, so page functions take one parameter instead of seven. */
+/**
+ * The state of the Android notification permission, as the Notifications page shows it.
+ *
+ * - [NOT_ASKED]: the app can show the Android request.
+ * - [REFUSED]: the user refused one time, and Android can show the request again.
+ * - [BLOCKED]: Android does not show the request again; only the system settings can allow notifications.
+ */
+internal enum class NotificationAccess { GRANTED, NOT_ASKED, REFUSED, BLOCKED }
+
+/**
+ * The permission state from the three facts Android gives. [canAskAgain] is the "show rationale" answer: true only
+ * after one refusal. [blocked] is true after a request came back refused with no second chance.
+ */
+internal fun notificationAccess(
+    granted: Boolean,
+    canAskAgain: Boolean,
+    blocked: Boolean,
+): NotificationAccess =
+    when {
+        granted -> NotificationAccess.GRANTED
+        canAskAgain -> NotificationAccess.REFUSED
+        blocked -> NotificationAccess.BLOCKED
+        else -> NotificationAccess.NOT_ASKED
+    }
+
+/** What a settings page reads from the phone and from the store read, apart from the settings. */
+@Immutable
+internal data class SettingsDeviceState(
+    val load: SettingsLoad = SettingsLoad.READY,
+    val notifications: NotificationAccess = NotificationAccess.GRANTED,
+    val capabilities: SettingsCapabilities = SettingsCapabilities(),
+)
+
+/** The actions of a settings page that leave the app or start a system request. One lambda each. */
+internal class SettingsSystemActions(
+    val onOpenChannel: (ChannelId) -> Unit,
+    val onRequestNotifications: () -> Unit,
+    val onOpenNotificationSettings: () -> Unit,
+    val onOpenSecuritySettings: () -> Unit,
+    val onRetryLoad: () -> Unit,
+    val onSendDiagnostics: () -> Unit,
+)
+
+/**
+ * Everything a settings page needs, so page functions take one parameter. It has no ViewModel and no NavController
+ * in it: a screenshot test builds one from fixed state ([sampleSettingsEnv]).
+ */
 internal class SettingsEnv(
     val settings: Settings,
-    val viewModel: SettingsViewModel,
-    val actions: NavActions,
+    val edit: SettingsEdits,
+    val open: (Route) -> Unit,
     val researcher: Boolean,
     val navigate: (SettingsPage) -> Unit,
     val show: (DialogSpec) -> Unit,
-    val onOpenChannel: (ChannelId) -> Unit,
-    val onSendDiagnostics: () -> Unit,
+    val device: SettingsDeviceState,
+    val system: SettingsSystemActions,
 )
 
 /** Opens a bottom-sheet picker for [options]; the sheet closes after a choice. */
@@ -100,7 +142,7 @@ internal fun <T> SettingsEnv.pick(
 }
 
 /** Opens a small number-entry dialog constrained to [range]. */
-private fun SettingsEnv.askNumber(
+internal fun SettingsEnv.askNumber(
     @StringRes title: Int,
     initial: Int,
     range: IntRange,
@@ -187,10 +229,57 @@ private fun SettingsEventEffects(
     }
 }
 
+/** The notification permission state now, and the action that shows the Android request. */
+private class NotificationAccessHandle(
+    val access: NotificationAccess,
+    val request: () -> Unit,
+)
+
+private fun readNotificationAccess(
+    context: Context,
+    blocked: Boolean,
+): NotificationAccess =
+    notificationAccess(
+        granted = permissionState(context).isGranted,
+        canAskAgain = context.findActivity()?.let { shouldShowRationale(it) } ?: false,
+        blocked = blocked,
+    )
+
 /**
- * Settings (-01, 03): a home with a search field and the groups Appearance, Notifications,
- * Protection, Data and storage, Diagnostics and About. Some rows open a sub-screen. The search finds rows on the
- * sub-screens too ([SettingsRow]).
+ * Reads the notification permission on each resume, because the user can change it in the system settings and come
+ * back. [onResume] runs at the same time, for the other reads that follow the same rule.
+ *
+ * Android does not say that the request is blocked. The app learns it when a request comes back refused and Android
+ * gives no second chance; the page then shows the path to the system settings and not a button that does nothing.
+ */
+@Composable
+private fun rememberNotificationAccess(onResume: () -> Unit): NotificationAccessHandle {
+    val context = LocalContext.current
+    var blocked by rememberSaveable { mutableStateOf(false) }
+    var access by remember { mutableStateOf(readNotificationAccess(context, blocked)) }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val canAskAgain = context.findActivity()?.let { shouldShowRationale(it) } ?: false
+            blocked = !granted && !canAskAgain
+            access = readNotificationAccess(context, blocked)
+        }
+    LifecycleResumeEffect(context) {
+        access = readNotificationAccess(context, blocked)
+        onResume()
+        onPauseOrDispose { }
+    }
+    return NotificationAccessHandle(access) { launcher.launch(RuntimePermission.POST_NOTIFICATIONS.manifestName) }
+}
+
+/** Starts a system settings screen. A phone without that screen does nothing; the app does not stop. */
+private fun Context.openSystemScreen(intent: Intent) {
+    runCatching { startActivity(intent) }
+}
+
+/**
+ * Settings: a home with a search field and one group for each [SettingsGroup]. Some rows open a sub-screen. The search
+ * finds rows on the sub-screens too ([SettingsRow]). While the stored settings are not read, each page shows the
+ * loading state, and then the failed state with one action.
  */
 @Composable
 fun SettingsScreen(actions: NavActions) {
@@ -202,6 +291,7 @@ fun SettingsScreen(actions: NavActions) {
     var query by rememberSaveable { mutableStateOf("") }
     var openDialog by remember { mutableStateOf<DialogSpec?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
+    val notifications = rememberNotificationAccess(onResume = viewModel::refreshCapabilities)
 
     SettingsEventEffects(viewModel, snackbar)
 
@@ -210,20 +300,21 @@ fun SettingsScreen(actions: NavActions) {
     val env =
         SettingsEnv(
             settings = state.settings,
-            viewModel = viewModel,
-            actions = actions,
+            edit = viewModel,
+            open = { route -> actions.open(route) },
             researcher = LocalIsResearcher,
             navigate = { page = it },
             show = { openDialog = it },
-            onOpenChannel = { channel ->
-                val intent =
-                    Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                        .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-                        .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, channel.channelId)
-                runCatching { context.startActivity(intent) }
-                Unit
-            },
-            onSendDiagnostics = { showDiagnostics = true },
+            device = SettingsDeviceState(state.load, notifications.access, state.capabilities),
+            system =
+                SettingsSystemActions(
+                    onOpenChannel = { channel -> context.openSystemScreen(channelSettingsIntent(context, channel.channelId)) },
+                    onRequestNotifications = notifications.request,
+                    onOpenNotificationSettings = { context.openSystemScreen(notificationSettingsIntent(context)) },
+                    onOpenSecuritySettings = { context.openSystemScreen(Intent(AndroidSettings.ACTION_SECURITY_SETTINGS)) },
+                    onRetryLoad = viewModel::retryLoad,
+                    onSendDiagnostics = { showDiagnostics = true },
+                ),
         )
 
     val visible = visibleSettingsRows(env.researcher, state.settings.appLock)
@@ -237,22 +328,24 @@ fun SettingsScreen(actions: NavActions) {
             snackbar = snackbar,
             onBack = if (page == SettingsPage.HOME) null else ({ page = SettingsPage.HOME }),
         ) {
-            if (page == SettingsPage.HOME) {
-                settingsHomeItems(
-                    query = query,
-                    onQuery = { query = it },
-                    visible = visible,
-                    results = results,
-                    env = env,
-                )
-            } else {
-                item(key = "page", contentType = "page") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = NjSpacing.m).njEnter(1),
-                        verticalArrangement = Arrangement.spacedBy(NjSpacing.m),
-                    ) {
-                        SettingsPageContent(page, env)
-                    }
+            when {
+                // Device status has its own read and its own states; it does not wait for the settings.
+                state.load != SettingsLoad.READY && page != SettingsPage.DEVICE_STATUS -> {
+                    settingsLoadItem(state.load, env.system.onRetryLoad)
+                }
+
+                page == SettingsPage.HOME -> {
+                    settingsHomeItems(
+                        query = query,
+                        onQuery = { query = it },
+                        visible = visible,
+                        results = results,
+                        env = env,
+                    )
+                }
+
+                else -> {
+                    settingsSubPageItem(page, env) { DeviceStatusPage(env) }
                 }
             }
         }
@@ -269,36 +362,8 @@ fun SettingsScreen(actions: NavActions) {
             dialog = dialog,
             state = state,
             viewModel = viewModel,
-            onOpenSecuritySettings = {
-                runCatching { context.startActivity(Intent(AndroidSettings.ACTION_SECURITY_SETTINGS)) }
-                Unit
-            },
+            onOpenSecuritySettings = env.system.onOpenSecuritySettings,
         )
-    }
-}
-
-@Composable
-private fun ColumnScope.SettingsPageContent(
-    page: SettingsPage,
-    env: SettingsEnv,
-) {
-    when (page) {
-        // The home is a list of groups, not one block (SettingsHome.kt).
-        SettingsPage.HOME -> Unit
-
-        SettingsPage.NOTIFICATIONS -> NotificationsPage(env)
-
-        SettingsPage.DETECTION -> DetectionPage(env)
-
-        SettingsPage.SEVERITY -> SeverityPage(env)
-
-        SettingsPage.CELL -> CellPage(env)
-
-        SettingsPage.OUTGOING -> OutgoingPage(env)
-
-        SettingsPage.PRIVACY -> PrivacyPage(env)
-
-        SettingsPage.APPEARANCE -> AppearancePage(env)
     }
 }
 
@@ -314,259 +379,14 @@ internal fun pageTitle(page: SettingsPage): String =
             SettingsPage.OUTGOING -> R.string.settings_cat_outgoing
             SettingsPage.PRIVACY -> R.string.settings_cat_privacy
             SettingsPage.APPEARANCE -> R.string.settings_group_appearance
+            SettingsPage.DEVICE_STATUS -> R.string.nj_pages_device_status_row
         },
     )
-
-// ------------------------------------------------------------------ pages
-
-/** Digest, notification limit and system channels. The four notification switches are on the home. */
-@Composable
-private fun ColumnScope.NotificationsPage(env: SettingsEnv) {
-    val s = env.settings
-    val vm = env.viewModel
-    val minuteSuffix = stringResource(R.string.settings_minutes_suffix)
-    val digestOptions = DigestMode.entries.map { NjOption(it, digestLabel(it)) }
-    val rateOptions = Settings.RATE_LIMIT_CHOICES.map { NjOption(it, "$it $minuteSuffix") }
-    NjSectionHeader(stringResource(R.string.settings_notify_frequency))
-    NjGroup {
-        NjListRow(
-            title = stringResource(R.string.settings_notify_digest),
-            trailingValue = digestLabel(s.notifyDigest),
-            onClick = {
-                env.pick(
-                    title = R.string.settings_notify_digest,
-                    options = digestOptions,
-                    selected = s.notifyDigest,
-                    onSelect = vm::setDigest,
-                )
-            },
-        )
-        NjRowDivider()
-        NjListRow(
-            title = stringResource(R.string.settings_notify_ratelimitmin),
-            trailingValue = stringResource(R.string.settings_rate_limit, s.notifyRateLimitMin),
-            onClick = {
-                env.pick(
-                    title = R.string.settings_notify_ratelimitmin,
-                    options = rateOptions,
-                    selected = s.notifyRateLimitMin,
-                    onSelect = vm::setRateLimit,
-                )
-            },
-        )
-    }
-    NjSectionHeader(stringResource(R.string.settings_notify_channels))
-    NjGroup {
-        val channels =
-            listOf(
-                ChannelId.SUSPICIOUS to R.string.settings_notify_suspicious,
-                ChannelId.HIDDEN to R.string.settings_notify_notable,
-                ChannelId.FIREWALL to R.string.settings_notify_firewall,
-                ChannelId.BROADCAST to R.string.settings_notify_cb,
-                ChannelId.DIGEST to R.string.settings_notify_digest,
-            )
-        channels.forEachIndexed { index, (channel, label) ->
-            if (index > 0) NjRowDivider()
-            NjListRow(
-                title = stringResource(label),
-                supporting = stringResource(R.string.settings_open_channel),
-                onClick = { env.onOpenChannel(channel) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.DetectionPage(env: SettingsEnv) {
-    val s = env.settings
-    val vm = env.viewModel
-    val minuteSuffix = stringResource(R.string.settings_minutes_suffix)
-    val windowOptions = Settings.SILENT_WINDOW_CHOICES.map { NjOption(it, "$it $minuteSuffix") }
-    NjSectionHeader(stringResource(R.string.settings_group_detectors))
-    NjGroup {
-        NjListRow(
-            title = stringResource(R.string.settings_detect_silent_count),
-            trailingValue = s.detectSilentCount.toString(),
-            onClick = {
-                env.askNumber(
-                    title = R.string.settings_detect_silent_count,
-                    initial = s.detectSilentCount,
-                    range = Settings.SILENT_COUNT_RANGE,
-                    onConfirm = vm::setSilentCount,
-                )
-            },
-        )
-        NjRowDivider()
-        NjListRow(
-            title = stringResource(R.string.settings_detect_silent_windowmin),
-            trailingValue = stringResource(R.string.settings_minutes, s.detectSilentWindowMin),
-            onClick = {
-                env.pick(
-                    title = R.string.settings_detect_silent_windowmin,
-                    options = windowOptions,
-                    selected = s.detectSilentWindowMin,
-                    onSelect = vm::setSilentWindow,
-                )
-            },
-        )
-        NjRowDivider()
-        NjSwitchRow(stringResource(R.string.settings_detect_silent_newsender), s.detectSilentNewSender, vm::setSilentNewSender)
-        NjRowDivider()
-        NjSwitchRow(stringResource(R.string.settings_detect_silent_roaming), s.detectSilentRoaming, vm::setSilentRoaming)
-        NjRowDivider()
-        NjListRow(
-            title = stringResource(R.string.settings_detect_supl_gracemin),
-            trailingValue = stringResource(R.string.settings_minutes, s.detectSuplGraceMin),
-            onClick = {
-                env.askNumber(
-                    title = R.string.settings_detect_supl_gracemin,
-                    initial = s.detectSuplGraceMin,
-                    range = Settings.SUPL_GRACE_RANGE,
-                    onConfirm = vm::setSuplGrace,
-                )
-            },
-        )
-    }
-    NjGroup {
-        NjListRow(
-            title = stringResource(R.string.settings_known_senders),
-            onClick = { env.actions.open(Route.KnownSenders()) },
-        )
-    }
-}
-
-@Composable
-private fun ColumnScope.SeverityPage(env: SettingsEnv) {
-    val overrides = env.settings.severityOverrides
-    NjCaption(stringResource(R.string.settings_severity_intro))
-    val byFamily = ClassRegistry.all().groupBy { it.family }
-    byFamily.forEach { (family, profiles) ->
-        NjSectionHeader(familyLabel(family))
-        NjGroup {
-            profiles.forEachIndexed { index, profile ->
-                if (index > 0) NjRowDivider()
-                val override = overrides[profile.classId]
-                NjListRow(
-                    title = stringResource(classLabelRes(profile.classId)),
-                    trailingValue = if (override == null) stringResource(R.string.settings_severity_default) else null,
-                    trailing =
-                        if (override != null) {
-                            { NjVerdictChip(severity = override) }
-                        } else {
-                            null
-                        },
-                    onClick = { env.viewModel.requestSeverity(profile.classId) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.CellPage(env: SettingsEnv) {
-    val s = env.settings
-    val vm = env.viewModel
-    NjGroup {
-        NjSwitchRow(stringResource(R.string.settings_cb_log), s.cbLog, vm::setCbLog)
-        if (env.researcher) {
-            NjRowDivider()
-            NjSwitchRow(stringResource(R.string.settings_cb_allchannels), s.cbAllChannels, vm::setCbAllChannels)
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.OutgoingPage(env: SettingsEnv) {
-    val s = env.settings
-    val vm = env.viewModel
-    NjGroup {
-        NjSwitchRow(stringResource(R.string.settings_outgoing_enabled), s.outgoingEnabled, vm::setOutgoingEnabled)
-        NjRowDivider()
-        NjSwitchRow(stringResource(R.string.settings_outgoing_logvisible), s.outgoingLogVisible, vm::setOutgoingLogVisible)
-    }
-    NjGroup {
-        NjListRow(
-            title = stringResource(R.string.settings_trusted_apps),
-            onClick = { env.actions.open(Route.KnownSenders(tab = KnownTab.APPS.name)) },
-        )
-        NjRowDivider()
-        NjListRow(
-            title = stringResource(R.string.settings_sending_apps),
-            onClick = { env.actions.open(Route.SendingApps) },
-        )
-    }
-}
-
-@Composable
-private fun ColumnScope.PrivacyPage(env: SettingsEnv) {
-    val s = env.settings
-    val vm = env.viewModel
-    val lockOptions =
-        listOf(
-            NjOption(LockTimeout.IMMEDIATELY, stringResource(R.string.settings_lock_immediately)),
-            NjOption(LockTimeout.ONE_MIN, stringResource(R.string.settings_minutes, 1)),
-            NjOption(LockTimeout.FIVE_MIN, stringResource(R.string.settings_minutes, 5)),
-            NjOption(LockTimeout.FIFTEEN_MIN, stringResource(R.string.settings_minutes, 15)),
-        )
-    NjGroup {
-        NjSwitchRow(stringResource(R.string.settings_privacy_applock), s.appLock, vm::setAppLock)
-        if (s.appLock) {
-            NjRowDivider()
-            NjListRow(
-                title = stringResource(R.string.settings_privacy_locktimeout),
-                trailingValue = lockTimeoutLabel(s.lockTimeout),
-                onClick = {
-                    env.pick(
-                        title = R.string.settings_privacy_locktimeout,
-                        options = lockOptions,
-                        selected = s.lockTimeout,
-                        onSelect = vm::setLockTimeout,
-                    )
-                },
-            )
-        }
-    }
-    NjGroup {
-        NjSwitchRow(stringResource(R.string.settings_privacy_masknumbers), s.maskNumbers, vm::setMaskNumbers)
-        NjRowDivider()
-        NjSwitchRow(stringResource(R.string.settings_privacy_hideinnotifications), s.hideInNotifications, vm::setHideInNotifications)
-        NjRowDivider()
-        NjSwitchRow(stringResource(R.string.settings_privacy_blockscreenshots), s.blockScreenshots, vm::setBlockScreenshots)
-    }
-}
-
-@Composable
-private fun ColumnScope.AppearancePage(env: SettingsEnv) {
-    val s = env.settings
-    val vm = env.viewModel
-    AppearanceContent(
-        settings = s,
-        colour =
-            AppearanceColourActions(
-                onTheme = vm::setTheme,
-                onAccent = vm::setAccent,
-                onDynamicColor = vm::setDynamicColor,
-                onTrueBlack = vm::setTrueBlack,
-            ),
-        motion =
-            AppearanceMotionActions(
-                onFloatingBar = vm::setFloatingBar,
-                onListAnimations = vm::setListAnimations,
-                onListBounce = vm::setListBounce,
-                onReduceMotion = vm::setReduceMotion,
-                onHaptics = vm::setHaptics,
-            ),
-    )
-    NjSectionHeader(stringResource(R.string.group_messages))
-    NjGroup {
-        NjSwitchRow(stringResource(R.string.settings_ui_autoreview), s.autoReview, vm::setAutoReview)
-    }
-}
 
 // ------------------------------------------------------------------ labels
 
 @Composable
-private fun digestLabel(mode: DigestMode): String =
+internal fun digestLabel(mode: DigestMode): String =
     stringResource(
         when (mode) {
             DigestMode.OFF -> R.string.settings_digest_off
@@ -575,7 +395,7 @@ private fun digestLabel(mode: DigestMode): String =
     )
 
 @Composable
-private fun lockTimeoutLabel(timeout: LockTimeout): String =
+internal fun lockTimeoutLabel(timeout: LockTimeout): String =
     when (timeout) {
         LockTimeout.IMMEDIATELY -> stringResource(R.string.settings_lock_immediately)
         else -> stringResource(R.string.settings_minutes, (timeout.millis / 60_000L).toInt())
@@ -757,4 +577,19 @@ private fun NumberDialog(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
     }
+}
+
+/**
+ * Device status as a settings sub-screen: module state, hook count and device profile. The module row opens the
+ * Health screen when the module does not work, because the steps to repair it are there.
+ */
+@Composable
+private fun DeviceStatusPage(env: SettingsEnv) {
+    val viewModel: DeviceStatusViewModel = hiltViewModel()
+    val phase by viewModel.phase.collectAsStateWithLifecycle()
+    DeviceStatusContent(
+        phase = phase,
+        onRetry = viewModel::retry,
+        onOpenSetup = { env.open(Route.Health) },
+    )
 }

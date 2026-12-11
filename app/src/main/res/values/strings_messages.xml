@@ -21,12 +21,12 @@
     <string name="msg_st_block_off_sub">NightJar records messages but does not block or hold them.</string>
     <!-- "Waiting for you" section above the list. %1$d = messages on hold (the same number as the tab badge). -->
     <string name="msgs_waiting_heading">Waiting for you · %1$d</string>
-    <string name="msgs_held_release">Release</string>
-    <string name="msgs_held_block">Block</string>
+    <string name="msgs_held_release">@string/action_release</string>
+    <string name="msgs_held_block">@string/action_block</string>
     <string name="msgs_held_blocked">Message blocked</string>
     <!-- Status line of a row: what happened to the message. -->
-    <string name="msgs_fate_delivered">Delivered</string>
-    <string name="msgs_fate_not_delivered">Not delivered</string>
+    <string name="msgs_fate_delivered">@string/outcome_shown</string>
+    <string name="msgs_fate_not_delivered">Not shown</string>
     <string name="msgs_fate_sent">Sent</string>
     <string name="msgs_fate_not_sent">Not sent</string>
     <string name="msgs_fate_released">Released</string>

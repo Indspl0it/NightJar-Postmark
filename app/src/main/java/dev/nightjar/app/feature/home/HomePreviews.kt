@@ -12,7 +12,7 @@ import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Fate
 import dev.nightjar.contract.Severity
 import dev.nightjar.contract.Verdict
-import java.time.LocalDate
+import java.time.ZoneOffset
 
 // Previews of onboarding Home (moved out of HomeScreen.kt: detekt TooManyFunctions).
 
@@ -32,7 +32,6 @@ private fun HomePreview(
             onRunSelfTest = {},
             onSeeAll = {},
             onOpenMessage = {},
-            onOpenClass = {},
             onOpenFilter = {},
             onRelease = {},
             onBlockSimilar = {},
@@ -91,7 +90,8 @@ private fun HomeUnsupportedDarkPreview() = HomePreview(ThemeMode.DARK, HomeStatu
 private fun HomeUnsupportedLightPreview() = HomePreview(ThemeMode.LIGHT, HomeStatus.UNSUPPORTED)
 
 private fun previewState(status: HomeStatus): HomeUiState {
-    val today = LocalDate.now()
+    // A fixed day and a fixed zone, so a preview draws the same pixels on every day and on every computer.
+    val today = HomePreviewStates.TODAY
     val counts = listOf(4, 6, 3, 9, 7, 12, 6)
     val title =
         when (status) {
@@ -119,7 +119,7 @@ private fun previewState(status: HomeStatus): HomeUiState {
         days =
             counts.mapIndexed { index, count ->
                 val date = today.minusDays((counts.size - 1 - index).toLong())
-                DayBar(label = date.toString(), count = count, filter = dayFilter(date))
+                DayBar(label = date.toString(), count = count, filter = dayFilter(date, ZoneOffset.UTC))
             },
         byType =
             listOf(
@@ -142,7 +142,12 @@ private fun previewRow(
     MessageListItem(
         id = id,
         eventId = "e$id",
-        receivedAtWall = System.currentTimeMillis(),
+        // Some hours into the fixed day, a different hour for each row.
+        receivedAtWall =
+            HomePreviewStates.TODAY
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli() + id * 3_600_000L,
         classId = classId,
         severity = severity,
         title = title,

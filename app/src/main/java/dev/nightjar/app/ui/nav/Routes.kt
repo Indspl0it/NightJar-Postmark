@@ -79,6 +79,9 @@ sealed interface Route {
 
     /** Apps that send SMS, each with a "Block sending" switch (Settings > Outgoing messages). */
     @Serializable data object SendingApps : Route
+
+    /** Device status: what the module, root and the app's access report on this phone, with a retry and a link to setup. */
+    @Serializable data object DeviceStatus : Route
 }
 
 /**
@@ -132,6 +135,7 @@ enum class TopDestination(
             Route.Logs::class,
             Route.AuditHistory::class,
             Route.SendingApps::class,
+            Route.DeviceStatus::class,
         ),
     ),
     ;

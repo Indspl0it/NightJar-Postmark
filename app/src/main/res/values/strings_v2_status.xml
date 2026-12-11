@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Protection status, compact layout: status card, check chips, count tiles and value rows. -->
+
+    <!-- Status card: one data line, parts joined with " · ". -->
+    <string name="v2stat_reading">Reading status</string>
+    <string name="v2stat_since">Since %1$s</string>
+    <string name="v2stat_no_handshake">No handshake</string>
+    <string name="v2stat_all_ok">All OK</string>
+    <plurals name="v2stat_open_checks">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+
+    <!-- Check chips: one word for each check. The count at the end of the section label. -->
+    <string name="v2stat_checks_aside">%1$d of %2$d OK</string>
+    <string name="v2stat_chip_module">Module</string>
+    <string name="v2stat_chip_version">Version</string>
+    <string name="v2stat_chip_root">Root</string>
+    <string name="v2stat_chip_framework">Framework</string>
+    <string name="v2stat_chip_rules">Rules</string>
+    <string name="v2stat_chip_hooks">Hooks</string>
+    <string name="v2stat_chip_events">Events</string>
+    <string name="v2stat_chip_storage">Storage</string>
+    <!-- A label and its value for a screen reader, for example "Module: OK". -->
+    <string name="v2stat_pair_cd">%1$s: %2$s</string>
+
+    <!-- Open checks as rows. A row opens the help for the check. -->
+    <string name="v2stat_group_fix">To fix</string>
+
+    <!-- Count tiles. -->
+    <string name="v2stat_tile_hooks">Hooks live</string>
+    <string name="v2stat_tile_faults">Faults</string>
+    <string name="v2stat_tile_lost">Events lost</string>
+    <string name="v2stat_tile_none">–</string>
+
+    <!-- Group captions. -->
+    <string name="v2stat_group_module">Module</string>
+    <string name="v2stat_group_hooks">Hooks</string>
+    <string name="v2stat_group_phone">Phone</string>
+    <string name="v2stat_group_selftest">Self-test</string>
+    <string name="v2stat_group_seen">Seen on network</string>
+    <string name="v2stat_group_more">More</string>
+
+    <!-- Module group: row labels. -->
+    <string name="v2stat_row_app">App</string>
+    <string name="v2stat_row_module">Module</string>
+    <string name="v2stat_row_framework">Framework</string>
+    <string name="v2stat_row_root">Root</string>
+    <string name="v2stat_row_capture">Capture</string>
+    <string name="v2stat_row_blocking">Blocking</string>
+    <string name="v2stat_row_rules">Rules</string>
+    <string name="v2stat_row_handshake">Handshake</string>
+    <string name="v2stat_row_database">Database</string>
+
+    <!-- Phone group: row labels. -->
+    <string name="v2stat_row_model">Model</string>
+    <string name="v2stat_row_android">Android</string>
+    <string name="v2stat_row_build">Build</string>
+    <string name="v2stat_row_sims">SIMs ready</string>
+    <string name="v2stat_row_profile">Profile</string>
+    <string name="v2stat_copy_build_cd">Copy the full build fingerprint</string>
+
+    <!-- Values. -->
+    <string name="v2stat_value_found">Found</string>
+    <string name="v2stat_value_missing">Missing</string>
+    <string name="v2stat_value_unknown">Unknown</string>
+    <string name="v2stat_value_none">None</string>
+    <string name="v2stat_value_denied">Denied</string>
+    <string name="v2stat_value_live">Live</string>
+    <string name="v2stat_value_on">On</string>
+    <string name="v2stat_value_off">Off</string>
+    <string name="v2stat_value_paused">Paused</string>
+    <string name="v2stat_value_unavailable">Unavailable</string>
+    <string name="v2stat_value_ok">OK</string>
+    <string name="v2stat_value_warning">Warning</string>
+    <string name="v2stat_value_failed">Failed</string>
+    <string name="v2stat_value_behind">Behind</string>
+    <string name="v2stat_value_skipped">%1$d skipped</string>
+    <string name="v2stat_value_revision">#%1$d</string>
+    <string name="v2stat_value_known">Known</string>
+    <string name="v2stat_value_mismatch">Mismatch</string>
+
+    <!-- Hooks group. -->
+    <string name="v2stat_hooks_aside">%1$d of %2$d</string>
+    <string name="v2stat_hook_not_found">Not found</string>
+    <string name="v2stat_hook_not_applicable">Not applicable</string>
+    <plurals name="v2stat_hook_errors">
+        <item quantity="one">%1$d error</item>
+        <item quantity="other">%1$d errors</item>
+    </plurals>
+    <string name="v2stat_all_hooks">All hooks</string>
+    <string name="v2stat_fewer_hooks">Fewer hooks</string>
+
+    <!-- Self-test group. -->
+    <string name="v2stat_last_run">Last run</string>
+    <string name="v2stat_last_run_value">%1$d of %2$d</string>
+    <string name="v2stat_never">Never</string>
+
+    <!-- More group. -->
+    <string name="v2stat_blind_spots">Blind spots</string>
+    <string name="v2stat_logs">Logs</string>
+
+    <!-- Notices. -->
+    <string name="v2stat_read_failed">Read failed</string>
+    <string name="v2stat_old_values">Old values</string>
+    <string name="v2stat_no_values">No values</string>
+    <string name="v2stat_safe_on">Safe mode on</string>
+    <string name="v2stat_safe_line">Blocking off · Settings</string>
+    <string name="v2stat_unhooked">Module not loaded</string>
+    <string name="v2stat_unhooked_line">Not recording</string>
+    <string name="v2stat_block_call">In a call</string>
+    <string name="v2stat_block_safe">Safe mode on</string>
+</resources>

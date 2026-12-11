@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,15 +35,18 @@ import androidx.compose.ui.unit.dp
 import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjTheme
 
-/** Size of a top-bar button: search, filter and the menu button are all this size. */
-val NjTopBarButtonSize = 40.dp
+/** Size of a top-bar button: search, filter and the menu button are all this size. It is the 48 dp touch target. */
+val NjTopBarButtonSize = 48.dp
 
 /** Size of the glyph in a top-bar button. */
-private val NjTopBarGlyphSize = 20.dp
+private val NjTopBarGlyphSize = 24.dp
+
+/** Size of the `s2` circle behind a highlighted top-bar button. It is smaller than the touch target. */
+private val NjTopBarHighlightSize = 40.dp
 
 /**
- * A 40 dp icon button for the top bar of a screen: no fill, the glyph in the text colour. [highlighted] gives it
- * the `s2` circle, for example while its menu is open. [contentDescription] names the action.
+ * A 48 dp icon button for the top bar of a screen: no fill, a 24 dp glyph. [highlighted] gives it a 40 dp `s2`
+ * circle, for example while its menu is open. [contentDescription] names the action.
  */
 @Composable
 fun NjTopBarIconButton(
@@ -59,10 +63,17 @@ fun NjTopBarIconButton(
         enabled = enabled,
         modifier =
             modifier
-                .size(NjTopBarButtonSize)
-                .then(if (highlighted) Modifier.background(NjTheme.roles.s2, NjShape.pill) else Modifier),
+                .size(NjTopBarButtonSize),
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(NjTopBarGlyphSize))
+        Box(
+            modifier =
+                Modifier
+                    .size(NjTopBarHighlightSize)
+                    .then(if (highlighted) Modifier.background(NjTheme.roles.s2, NjShape.pill) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(NjTopBarGlyphSize))
+        }
     }
 }
 
@@ -77,7 +88,7 @@ private val NjMenuGlyphSize = 20.dp
 
 /**
  * The top-right menu of a screen (option A). Every screen with a top-right menu uses it, so all menus
- * look the same: a [NjTopBarIconButton] with the "more" glyph, and a dropdown on `s2` with 16 dp corners and a soft
+ * look the same: a [NjTopBarIconButton] with the "more" glyph, and a dropdown on `s3` with 16 dp corners and no
  * shadow. The button shows the `s2` circle while the menu is open. [content] adds [NjMenuItem], [NjMenuSwitchItem] and
  * [NjMenuDivider]. It gets `close`, which an item calls before it runs its action. With [enabled] false the button
  * does not open the menu.
@@ -103,10 +114,10 @@ fun NjOverflowMenu(
             expanded = open,
             onDismissRequest = close,
             modifier = Modifier.widthIn(min = NjMenuMinWidth),
-            shape = NjShape.field,
-            containerColor = NjTheme.roles.s2,
+            shape = NjShape.listTile,
+            containerColor = NjTheme.roles.s3,
             tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
+            shadowElevation = 0.dp,
         ) {
             content(close)
         }
@@ -115,7 +126,7 @@ fun NjOverflowMenu(
 
 /**
  * One item of [NjOverflowMenu]: a leading [icon] in the grey text colour and the [text]. With [destructive] true the
- * text and the icon use the `hi` colour, for an action that cannot be undone (Delete).
+ * icon also uses the main text colour, for an action that cannot be undone (Delete). No item is red.
  */
 @Composable
 fun NjMenuItem(
@@ -164,7 +175,7 @@ fun NjMenuSwitchItem(
                 toggleableState = ToggleableState(checked)
             },
         leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(NjMenuGlyphSize)) },
-        trailingIcon = { Switch(checked = checked, onCheckedChange = null) },
+        trailingIcon = { Switch(checked = checked, onCheckedChange = null, colors = njSwitchColors()) },
         colors = njMenuItemColors(),
         contentPadding = PaddingValues(horizontal = NjMenuItemPadding),
     )
@@ -182,9 +193,9 @@ fun NjMenuDivider() {
 @Composable
 private fun njDestructiveMenuItemColors() =
     MenuDefaults.itemColors(
-        textColor = NjTheme.roles.hi,
-        leadingIconColor = NjTheme.roles.hi,
-        trailingIconColor = NjTheme.roles.hi,
+        textColor = NjTheme.roles.tx,
+        leadingIconColor = NjTheme.roles.tx,
+        trailingIconColor = NjTheme.roles.tx,
     )
 
 @Composable

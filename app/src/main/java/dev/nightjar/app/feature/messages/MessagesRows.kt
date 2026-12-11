@@ -90,7 +90,7 @@ import dev.nightjar.app.data.model.FeedChip
 import dev.nightjar.app.data.model.MessageListItem
 import dev.nightjar.app.domain.ClassRegistry
 import dev.nightjar.app.feature.detail.DetailIcons
-import dev.nightjar.app.feature.detail.releaseFailureRes
+import dev.nightjar.app.feature.detail.shortSender
 import dev.nightjar.app.feature.rules.showLatestSnackbar
 import dev.nightjar.app.ui.components.LocalNjBottomInset
 import dev.nightjar.app.ui.components.NjCaption
@@ -109,6 +109,7 @@ import dev.nightjar.app.ui.components.NjTonalButton
 import dev.nightjar.app.ui.components.NjTopBarHeight
 import dev.nightjar.app.ui.components.currentNjMotion
 import dev.nightjar.app.ui.components.rememberNjTitleCollapsed
+import dev.nightjar.app.ui.components.severityColor
 import dev.nightjar.app.ui.components.typeIconFor
 import dev.nightjar.app.ui.text.LocalStrings
 import dev.nightjar.app.ui.theme.LocalNjMotionPrefs
@@ -116,8 +117,10 @@ import dev.nightjar.app.ui.theme.NjMotion
 import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
 import dev.nightjar.app.ui.theme.SeverityTokens
+import dev.nightjar.app.ui.time.LocalNjTime
 import dev.nightjar.contract.ClassId
 import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Fate
@@ -200,7 +203,7 @@ internal fun LazyListScope.waitingItems(
     clickLabels: RowClickLabels,
     callbacks: RowCallbacks,
 ) {
-    val selecting = state.selection.isNotEmpty()
+    val selecting = state.selecting
     item(key = "waiting", contentType = "day") { WaitingHeader(count) }
     held.rows.forEachIndexed { index, row ->
         item(key = "held-${row.id}", contentType = "message") {
@@ -347,12 +350,14 @@ internal fun FeedRow(
 }
 
 /**
- * The body of a list row: type icon in a round neutral container, title
- * (max 2 lines), time and the "not reviewed" dot; line 2 = sender and SIM; line 3 = description (max 2 lines); then the
- * status line "<fate> · <severity> · Test" in plain text, and the Release and Block buttons of a held row.
+ * The body of a list row: the lead glyph, the title (max 2 lines) with the time and the "not reviewed" dot at the
+ * end; one muted line "<sender> · <SIM> · <fate> · <severity>"; one line of codes in monospace ([rowCodes]); then the
+ * Release and Block buttons of a held row and its delivery reports.
  *
- * Colour rule: amber = waits for you ("Waiting for you"), accent dot = not reviewed, red = high risk (the icon and the
- * word "High"). Everything else is muted. A reviewed row has a normal-weight muted title and dimmer lines, and no dot.
+ * The row has no sentence. The reason line and the parts of the message in words go to the screen reader only.
+ *
+ * Colour rule: amber = waits for you ("Waiting for you"), accent dot = not reviewed, the lead glyph has the severity
+ * colour. Everything else is muted. A reviewed row has a normal-weight muted title and dimmer lines, and no dot.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -377,7 +382,9 @@ private fun FeedRowBody(
     val report = isDeliveryReport(row)
     val unreviewed = needsReview(row)
     val sim = simSlotLine(row, strings)
-    val address = senderLine(row, display, stringResource(R.string.msgs_no_sender))
+    // A long sender keeps its start and its end, so the SIM and the parts stay on the one line.
+    val fullAddress = senderLine(row, display, stringResource(R.string.msgs_no_sender))
+    val address = remember(fullAddress) { shortSender(fullAddress, ROW_SENDER_HEAD, ROW_SENDER_TAIL) }
     // "To <number> · SIM", each part only when known. A sent row never shows "No sender address".
     val toPart = sentToNumber(row, display)?.let { stringResource(R.string.row_sent_to, it) }
     val titleText =
@@ -386,20 +393,34 @@ private fun FeedRowBody(
         } else {
             remember(row.classId, row.title, row.repeatCount, strings) { listRowTitle(row, strings) }
         }
-    val title = highlighted(titleText, if (report) null else query, roles.amb.copy(alpha = HIGHLIGHT_ALPHA))
-    val subLine =
+    // The search text shows in the accent on the title, on the sender line and on the codes.
+    val match = SpanStyle(background = roles.accContainer, color = roles.acc)
+    val title = remember(titleText, query, report, match) { highlighted(titleText, if (report) null else query, match) }
+    // The parts of a message in several parts, in words. The row shows them as a code ("2/3").
+    val partsWords =
+        when {
+            needsPartsLabel(row) -> pluralStringResource(R.plurals.msgs_parts, row.partsTotal, row.partsHave, row.partsTotal)
+            row.partsTotal > 1 -> pluralStringResource(R.plurals.md_parts, row.partsTotal, row.partsTotal)
+            else -> null
+        }
+    val status = rowStatus(row)
+    // One muted line: who, which SIM, the app of a sent data message, then what happened and the severity.
+    val who =
         if (report || row.direction == Direction.OUT) {
             sentLine(toPart, sim)
         } else {
-            val parts =
-                if (needsPartsLabel(row)) {
-                    pluralStringResource(R.plurals.msgs_parts, row.partsTotal, row.partsHave, row.partsTotal)
-                } else {
-                    ""
-                }
-            listOf(address, sim, parts).filter { it.isNotEmpty() }.joinToString(" · ")
+            listOf(address, sim).filter { it.isNotEmpty() }.joinToString(" · ")
         }
-    // A sent data message uses the description line to say which app sent it.
+    val metaLine =
+        listOfNotNull(
+            who,
+            if (isSentDataMessage(row)) sentDataApp(row) else null,
+            status.fate?.let { stringResource(fateLabel(it)) },
+            status.severity?.let { SeverityTokens.label(it) },
+            if (status.test) stringResource(R.string.msgs_status_test) else null,
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+    val codes = remember(row.classId, row.partsHave, row.partsTotal) { rowCodes(row) }
+    // The reason line is a sentence. The row does not show it; the screen reader reads it after the title.
     val description =
         remember(row.id, row.title, row.severity, row.fate, strings) { rowDescription(row, strings) }
             ?: if (isSentDataMessage(row)) {
@@ -409,6 +430,7 @@ private fun FeedRowBody(
                 null
             }
     val tone = rowTone(unreviewed)
+    val spoken = listOfNotNull(titleText, tone.reviewState, partsWords, description).joinToString(", ")
     Column(
         modifier =
             modifier
@@ -422,58 +444,56 @@ private fun FeedRowBody(
                     onLongClick = onLongClick,
                 ).semantics(mergeDescendants = true) { rowSelectionState(selecting, selected, current, clickLabels) },
     ) {
-        Row(Modifier.padding(NjSpacing.m), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(horizontal = NjSpacing.m, vertical = NjSpacing.sm), verticalAlignment = Alignment.Top) {
             RowLeading(row, selecting, selected)
-            Spacer(Modifier.width(NjSpacing.m - 4.dp))
+            Spacer(Modifier.width(LeadGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = tone.title,
                         fontWeight = tone.weight,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        // TalkBack reads the review state after the title.
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "$titleText, ${tone.reviewState}" },
+                        // TalkBack reads the review state, the parts and the reason after the title.
+                        modifier = Modifier.weight(1f).semantics { contentDescription = spoken },
                     )
                     Spacer(Modifier.width(NjSpacing.s))
                     Text(
-                        timeOf(row.receivedAtWall),
-                        style = MaterialTheme.typography.labelMedium,
+                        timeOf(row.receivedAtWall, LocalNjTime.current.zone),
+                        style = MaterialTheme.typography.bodySmall,
                         color = roles.mu,
-                        modifier = Modifier.padding(top = 2.dp),
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 1.dp),
                     )
                     if (unreviewed) {
                         Spacer(Modifier.width(NjSpacing.xs + 2.dp))
                         Box(
                             Modifier
-                                .padding(top = 7.dp)
+                                .padding(top = 6.dp)
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .background(roles.acc),
                         )
                     }
                 }
-                if (subLine.isNotEmpty()) {
+                if (metaLine.isNotEmpty()) {
                     Text(
-                        text = subLine,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = remember(metaLine, query, match) { highlighted(metaLine, query, match) },
+                        style = MaterialTheme.typography.bodySmall,
                         color = tone.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                description?.let { text ->
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tone.description,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                StatusLine(rowStatus(row), tone.secondary)
+                Text(
+                    text = remember(codes, query, match) { highlighted(codes, query, match) },
+                    style = NjType.mono,
+                    color = tone.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 heldActions?.let { HeldButtons(it) }
                 if (entry.reports.isNotEmpty()) {
                     val reportsText = pluralStringResource(R.plurals.msg_x_reports_count, entry.reports.size, entry.reports.size)
@@ -486,7 +506,7 @@ private fun FeedRowBody(
         if (position == GroupPosition.FIRST || position == GroupPosition.MIDDLE) {
             Box(
                 Modifier
-                    .padding(start = 68.dp)
+                    .padding(start = NjSpacing.m + LeadSlot + LeadGap)
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(roles.line),
@@ -500,7 +520,6 @@ private class RowTone(
     val title: Color,
     val weight: FontWeight,
     val secondary: Color,
-    val description: Color,
     val reviewState: String,
 )
 
@@ -513,7 +532,6 @@ private fun rowTone(unreviewed: Boolean): RowTone {
             title = roles.tx,
             weight = FontWeight.SemiBold,
             secondary = roles.mu,
-            description = roles.tx.copy(alpha = DESCRIPTION_ALPHA),
             reviewState = stringResource(R.string.msgs_row_not_reviewed),
         )
     } else {
@@ -522,65 +540,52 @@ private fun rowTone(unreviewed: Boolean): RowTone {
             title = roles.mu,
             weight = FontWeight.Normal,
             secondary = dim,
-            description = dim,
             reviewState = stringResource(R.string.msgs_row_reviewed),
         )
     }
 }
 
-/** The type icon of a row in a round neutral container. The icon is red only for a High row. */
+/**
+ * The lead glyph of a row, with no container. It is the only place of the row with a severity colour: a held row has
+ * the hold glyph, a Suspicious or High row has its severity glyph in the severity colour, a blocked row has the
+ * blocked glyph, and every other row has the glyph of its message type.
+ */
 @Composable
 internal fun RowTypeIcon(row: MessageListItem) {
     val roles = NjTheme.roles
-    Box(
-        modifier = Modifier.size(40.dp).clip(CircleShape).background(roles.s2),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = typeIconFor(ClassRegistry.of(row.classId).family),
-            contentDescription = null,
-            tint = if (isHighRisk(row)) roles.hi else roles.mu,
-            modifier = Modifier.size(20.dp),
-        )
+    val icon: ImageVector
+    val tint: Color
+    when {
+        isHeld(row) -> {
+            icon = NjLineIcons.OnHold
+            tint = roles.tx
+        }
+
+        row.severity == Severity.HIGH || row.severity == Severity.SUSPICIOUS -> {
+            icon = SeverityTokens.icon(row.severity)
+            tint = severityColor(roles, row.severity)
+        }
+
+        rowFate(row) == RowFate.BLOCKED -> {
+            icon = NjLineIcons.Blocked
+            tint = roles.mu
+        }
+
+        else -> {
+            icon = typeIconFor(ClassRegistry.of(row.classId).family)
+            tint = if (row.severity == Severity.INFO) roles.mu else severityColor(roles, row.severity)
+        }
+    }
+    Box(modifier = Modifier.size(LeadSlot), contentAlignment = Alignment.Center) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
-/**
- * "Blocked · High · Test" in plain text, one line, in [color]. Only the word "High" uses the `hi` colour.
- * The words are short, so the line is not cut at normal widths.
- */
-@Composable
-private fun StatusLine(
-    status: RowStatus,
-    color: Color,
-) {
-    if (status.isEmpty) return
-    val roles = NjTheme.roles
-    val fate = status.fate?.let { stringResource(fateLabel(it)) }
-    val severity = status.severity?.let { SeverityTokens.label(it) }
-    val test = if (status.test) stringResource(R.string.msgs_status_test) else null
-    val text =
-        buildAnnotatedString {
-            listOfNotNull(fate, severity, test).forEachIndexed { index, word ->
-                if (index > 0) append(" · ")
-                if (word == severity && status.severity == Severity.HIGH) {
-                    pushStyle(SpanStyle(color = roles.hi))
-                    append(word)
-                    pop()
-                } else {
-                    append(word)
-                }
-            }
-        }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 2.dp),
-    )
-}
+/** The slot of the lead glyph of a row. In selection mode the selection circle takes the same slot. */
+internal val LeadSlot = 28.dp
+
+/** The space between the lead glyph and the text of a row. */
+private val LeadGap = 12.dp
 
 /** Release (tonal, neutral) and Block (text, muted) under a held row. */
 @Composable
@@ -600,7 +605,7 @@ private fun HeldButtons(actions: HeldActions) {
 }
 
 /** The word of a [RowFate] on the status line. */
-private fun fateLabel(fate: RowFate): Int =
+internal fun fateLabel(fate: RowFate): Int =
     when (fate) {
         RowFate.ON_HOLD -> R.string.msgs_chip_quarantined
         RowFate.BLOCKED -> R.string.msg_badge_blocked
@@ -612,11 +617,12 @@ private fun fateLabel(fate: RowFate): Int =
         RowFate.NOT_SENT -> R.string.msgs_fate_not_sent
     }
 
+/** The characters that a long sender keeps at its start and at its end in a list row. */
+private const val ROW_SENDER_HEAD = 10
+private const val ROW_SENDER_TAIL = 6
+
 /** The alpha of the lines of a reviewed row: dimmer than `mu`, still readable. */
 private const val REVIEWED_ALPHA = 0.7f
-
-/** The alpha of the description of a row that is not reviewed (`tx` at 82 %). */
-private const val DESCRIPTION_ALPHA = 0.82f
 
 private fun reportLabel(status: ReportStatus?): Int =
     when (status) {
@@ -670,29 +676,35 @@ private fun ReportSubRow(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(NjSpacing.s))
-        Text(timeOf(report.receivedAtWall), style = MaterialTheme.typography.labelMedium, color = roles.mu)
+        Text(
+            timeOf(report.receivedAtWall, LocalNjTime.current.zone),
+            style = MaterialTheme.typography.labelMedium,
+            color = roles.mu,
+        )
     }
 }
 
-private fun timeOf(wallMs: Long): String =
+/** The clock time of [wallMs] in [zone]. The zone comes from the composition, so a fake state has a fixed one. */
+private fun timeOf(
+    wallMs: Long,
+    zone: java.time.ZoneId,
+): String =
     java.time.Instant
         .ofEpochMilli(wallMs)
-        .atZone(java.time.ZoneId.systemDefault())
+        .atZone(zone)
         .toLocalTime()
         .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
 
-/** [text] with the search match on a [background] of the theme (the `amb` role, see [HIGHLIGHT_ALPHA]). */
+/** [text] with every match of the search text [query] in the style [match] ([highlightRanges]). */
 private fun highlighted(
     text: String,
     query: String?,
-    background: Color,
+    match: SpanStyle,
 ): AnnotatedString {
-    val range = highlightRange(text, query) ?: return AnnotatedString(text)
+    val ranges = highlightRanges(text, query)
+    if (ranges.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)
-        addStyle(SpanStyle(background = background), range.first, range.last + 1)
+        ranges.forEach { range -> addStyle(match, range.first, range.last + 1) }
     }
 }
-
-/** The alpha of the search match background: light enough to keep the title readable in both themes. */
-private const val HIGHLIGHT_ALPHA = 0.4f

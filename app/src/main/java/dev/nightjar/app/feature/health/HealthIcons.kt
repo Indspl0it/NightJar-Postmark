@@ -35,6 +35,14 @@ internal object HealthIcons {
         }
     }
 
+    /** An hourglass, the still mark of "Starting" on the status card. Material "hourglass_top" shape. */
+    val Hourglass: ImageVector by lazy {
+        pathIcon(
+            "Hourglass",
+            "M6 2l0.01 6L10 12l-3.99 4.01L6 22h12v-6l-4-4 4-3.99V2H6zM16 16.5V20H8v-3.5l4-4 4 4z",
+        )
+    }
+
     /** A modem chip, for "Modem-only messages" on the blind spots page. Material "memory" shape. */
     val Chip: ImageVector by lazy {
         pathIcon(

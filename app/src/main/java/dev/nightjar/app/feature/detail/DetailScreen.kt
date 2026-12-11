@@ -11,14 +11,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,15 +26,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,11 +52,13 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -73,8 +71,6 @@ import dev.nightjar.app.domain.PrimaryAction
 import dev.nightjar.app.domain.text.Templates
 import dev.nightjar.app.ui.components.LocalNjBottomInset
 import dev.nightjar.app.ui.components.NjAction
-import dev.nightjar.app.ui.components.NjBadge
-import dev.nightjar.app.ui.components.NjCaption
 import dev.nightjar.app.ui.components.NjCard
 import dev.nightjar.app.ui.components.NjCollapsedTitle
 import dev.nightjar.app.ui.components.NjDialog
@@ -87,23 +83,18 @@ import dev.nightjar.app.ui.components.NjMenuItem
 import dev.nightjar.app.ui.components.NjOption
 import dev.nightjar.app.ui.components.NjOverflowMenu
 import dev.nightjar.app.ui.components.NjRowDivider
-import dev.nightjar.app.ui.components.NjSectionHeader
 import dev.nightjar.app.ui.components.NjSegmented
-import dev.nightjar.app.ui.components.NjTextButton
+import dev.nightjar.app.ui.components.NjTonalButton
 import dev.nightjar.app.ui.components.NjTopBarHeight
-import dev.nightjar.app.ui.components.NjTypeIcon
 import dev.nightjar.app.ui.components.SkeletonRow
-import dev.nightjar.app.ui.components.TraceList
 import dev.nightjar.app.ui.components.TraceRow
-import dev.nightjar.app.ui.components.njActionColor
 import dev.nightjar.app.ui.components.njEnter
 import dev.nightjar.app.ui.components.rememberNjTitleCollapsed
-import dev.nightjar.app.ui.components.severityColor
 import dev.nightjar.app.ui.mode.LocalIsResearcher
-import dev.nightjar.app.ui.theme.NjRoles
 import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
 import dev.nightjar.contract.AnomalyCode
 import dev.nightjar.contract.ClassId
@@ -252,11 +243,14 @@ fun DetailContent(
         when {
             state.loading -> {
                 // No status bar padding: the shell consumes safeDrawing, so that inset is zero here.
-                Column(Modifier.padding(top = NjTopBarHeight)) { repeat(5) { SkeletonRow() } }
+                val loading = stringResource(R.string.md_loading)
+                Column(Modifier.padding(top = NjTopBarHeight).semantics { contentDescription = loading }) {
+                    repeat(5) { SkeletonRow() }
+                }
             }
 
             state.deleted || view == null -> {
-                DeletedState()
+                DeletedState(onBack)
             }
 
             else -> {
@@ -267,6 +261,7 @@ fun DetailContent(
                     listState = listState,
                     onAction = onAction,
                     onOpenMessage = onOpenMessage,
+                    onExport = onExport,
                 )
             }
         }
@@ -341,6 +336,14 @@ fun DetailContent(
                             onClick = {
                                 close()
                                 onAction(DetailAction.MarkReviewed(false))
+                            },
+                        )
+                        NjMenuItem(
+                            text = stringResource(R.string.md_action_delete),
+                            icon = NjIcons.Delete,
+                            onClick = {
+                                close()
+                                onAction(DetailAction.AskDelete)
                             },
                         )
                     }
@@ -422,17 +425,22 @@ fun DetailContent(
 
 /** The "purged or never existed" body of Detail; the screen pops itself right after. */
 @Composable
-private fun DeletedState() {
+private fun DeletedState(onBack: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         NjEmptyState(
-            title = stringResource(R.string.snk_09),
-            body = stringResource(R.string.detail_deleted_body),
+            title = stringResource(R.string.md_missing_title),
+            spoken = stringResource(R.string.md_missing_body),
+            actionLabel = stringResource(R.string.md_missing_action),
+            onAction = onBack,
         )
     }
 }
 
-/** The height of the small top bar. The first item of the list starts below it. */
-
+/**
+ * The message as data, top to bottom: the head card, the numbered timeline, the detections and anomalies, the policy
+ * rows, the message text behind a tap, the size bar, the key and value groups, the actions and, in Researcher mode,
+ * the raw PDU. A group without a value is not in the list.
+ */
 @Composable
 private fun DetailBody(
     detail: DetailView,
@@ -441,7 +449,12 @@ private fun DetailBody(
     listState: LazyListState,
     onAction: (DetailAction) -> Unit,
     onOpenMessage: (Long) -> Unit,
+    onExport: () -> Unit,
 ) {
+    val split = remember(detail.decoded, detail.raw) { sizeSplitOf(detail.decoded, detail.raw.size) }
+    val tpdu = remember(detail.evidence) { factsWithValue(detail.evidence) }
+    val text = detail.text?.takeIf { it.isNotBlank() }
+    val hasAddresses = !detail.originatorText.isNullOrBlank() || detail.addresses.isNotEmpty()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -456,25 +469,19 @@ private fun DetailBody(
             ),
         verticalArrangement = Arrangement.spacedBy(NjSpacing.m),
     ) {
-        item(key = "header") { Header(detail, Modifier.njEnter(0)) }
-        if (detail.explanation.isNotBlank()) {
-            item(key = "what") { ExplanationCard(detail.explanation, Modifier.njEnter(1)) }
-        }
-        detail.text?.takeIf { it.isNotBlank() }?.let { text ->
-            item(key = "text") { MessageTextCard(text, Modifier.njEnter(1)) }
-        }
-        // No Evidence card when no line has a real value.
-        if (hasEvidence(detail.evidence, detail.formatErrors, detail.anomalies, detail.extraMatches)) {
-            item(key = "evidence") { EvidenceCard(detail, researcher, Modifier.njEnter(2)) }
+        item(key = "header") { DetailHeadCard(detail, Modifier.njEnter(0)) }
+        item(key = "timeline") {
+            DetailSection(title = stringResource(R.string.detail_timeline_title), modifier = Modifier.njEnter(1)) {
+                DetailTimeline(detail.timeline, onOpenMessage)
+            }
         }
         if (detail.detections.isNotEmpty()) {
             item(key = "detections") {
-                Column(Modifier.njEnter(3)) {
-                    // The reasons explain a Suspicious or High message. A lower one keeps the neutral title.
-                    val why =
-                        if (detail.severity.ordinal >= Severity.SUSPICIOUS.ordinal) R.string.pat_detail_why else R.string.detail_detection
-                    NjSectionHeader(stringResource(why))
-                    Spacer(Modifier.height(NjSpacing.s))
+                DetailSection(
+                    title = stringResource(R.string.v2det_group_detections),
+                    modifier = Modifier.njEnter(2),
+                    aside = detail.detections.size.toString(),
+                ) {
                     NjGroup {
                         detail.detections.forEachIndexed { index, summary ->
                             if (index > 0) NjRowDivider()
@@ -484,26 +491,94 @@ private fun DetailBody(
                 }
             }
         }
-        item(key = "timeline") { TimelineCard(detail.timeline, onOpenMessage, Modifier.njEnter(3)) }
-        if (detail.parts.size > 1) {
-            item(key = "parts") { PartsCard(detail, Modifier.njEnter(4)) }
+        if (detail.anomalies.isNotEmpty()) {
+            item(key = "anomaly-rows") {
+                DetailSection(
+                    title = stringResource(R.string.detail_x_anomalies),
+                    modifier = Modifier.njEnter(2),
+                    aside = detail.anomalies.size.toString(),
+                ) {
+                    NjGroup {
+                        detail.anomalies.forEachIndexed { index, row ->
+                            if (index > 0) NjRowDivider()
+                            DetailAnomalyRow(row)
+                        }
+                    }
+                }
+            }
         }
-        // Simple mode has no Raw PDU card. Researcher mode shows it, collapsed until the user taps Show.
+        // No "No format errors found" group. A real format error still shows.
+        if (detail.formatErrors.isNotEmpty()) {
+            item(key = "format") {
+                DetailSection(
+                    title = stringResource(R.string.v2det_group_format),
+                    modifier = Modifier.njEnter(2),
+                    aside = detail.formatErrors.size.toString(),
+                ) {
+                    NjGroup {
+                        detail.formatErrors.forEachIndexed { index, error ->
+                            if (index > 0) NjRowDivider()
+                            NjListRow(title = error, leadingIcon = NjIcons.Warning)
+                        }
+                    }
+                }
+            }
+        }
+        if (detail.extraMatches.isNotEmpty()) {
+            item(key = "extra") {
+                DetailSection(title = stringResource(R.string.detail_x_extra_subtypes), modifier = Modifier.njEnter(2)) {
+                    NjGroup {
+                        detail.extraMatches.forEachIndexed { index, match ->
+                            if (index > 0) NjRowDivider()
+                            DetailKvRow(label = match.text, value = if (match.code != match.text) match.code else "")
+                        }
+                    }
+                }
+            }
+        }
+        if (hasPolicyRows(detail)) {
+            item(key = "policy") { DetailPolicyGroup(detail, Modifier.njEnter(2)) }
+        }
+        if (text != null) {
+            item(key = "text") {
+                DetailTextCard(text, detail, onCopy = { onAction(DetailAction.CopyText) }, modifier = Modifier.njEnter(3))
+            }
+        }
+        if (detail.parts.size > 1 || detail.partsWaiting > 0) {
+            item(key = "parts") { DetailPartsGroup(detail, Modifier.njEnter(3)) }
+        }
+        if (split.total > 0) {
+            item(key = "size") { DetailSizeBar(split, Modifier.njEnter(3)) }
+        }
+        if (hasAddresses) {
+            item(key = "addresses") {
+                AddressGroup(detail, onCopySender = { onAction(DetailAction.CopySender) }, modifier = Modifier.njEnter(4))
+            }
+        }
+        if (tpdu.isNotEmpty()) {
+            item(key = "tpdu") { DetailFactGroup(stringResource(R.string.v2det_group_tpdu), tpdu, Modifier.njEnter(4)) }
+        }
+        if (detail.headers.isNotEmpty()) {
+            item(key = "headers") {
+                DetailFactGroup(stringResource(R.string.v2det_group_headers), detail.headers, Modifier.njEnter(4))
+            }
+        }
+        item(key = "actions") { DetailActions(detail, onAction, onExport, Modifier.njEnter(5)) }
+        // Simple mode has no Raw PDU section. Researcher mode shows the first bytes, and all of them after a tap.
         if (researcher) {
             item(key = "raw") {
-                RawCard(
+                RawSection(
                     detail = detail,
                     expanded = state.technicalExpanded,
                     selected = state.selectedField,
                     onAction = onAction,
-                    modifier = Modifier.njEnter(4),
+                    modifier = Modifier.njEnter(6),
                 )
             }
         }
-        item(key = "actions") { Actions(detail, onAction, Modifier.njEnter(5)) }
         if (detail.links.isNotEmpty() || detail.siblings.isNotEmpty()) {
             item(key = "linked") {
-                Column(Modifier.njEnter(6), verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
+                Column(Modifier.njEnter(6), verticalArrangement = Arrangement.spacedBy(NjSpacing.m)) {
                     LinkedRecords(detail, onOpenMessage)
                 }
             }
@@ -511,341 +586,99 @@ private fun DetailBody(
     }
 }
 
-/** The type icon, the type name, the badges (severity, action, SIM) and the sender line. */
+/**
+ * The Addresses group: the sender (a tap copies it, and a known sender is marked), then the recipient, the service
+ * centre, the SIM and the app. The sender shows in full, so a long sender needs no "show full" button.
+ */
 @Composable
-private fun Header(
-    view: DetailView,
+private fun AddressGroup(
+    detail: DetailView,
+    onCopySender: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val roles = NjTheme.roles
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
-    ) {
-        NjTypeIcon(view.family, size = 72.dp, tint = severityColor(roles, view.severity), decorative = true)
-        Text(
-            view.title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = roles.tx,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(NjSpacing.s), verticalAlignment = Alignment.CenterVertically) {
-            NjBadge(view.severity)
-            view.actionBadge?.let { action ->
-                NjBadge(text = stringResource(actionBadgeLabel(action)), color = njActionColor(roles, action))
+    val sender = detail.originatorText?.takeIf { it.isNotBlank() }
+    val rows =
+        buildList<@Composable () -> Unit> {
+            if (sender != null) {
+                add {
+                    val known = stringResource(R.string.detail_known)
+                    DetailKvRow(
+                        label = stringResource(R.string.md_sender_label),
+                        value = if (detail.senderKnown) sender + DATA_SEPARATOR + known else sender,
+                        trailingIcon = NjLineIcons.Copy,
+                        onClick = onCopySender,
+                        onClickLabel = stringResource(R.string.md_sender_copy),
+                    )
+                }
             }
-            view.simLabel?.let { NjBadge(text = it, color = roles.mu) }
-            if (view.debugTest) NjBadge(text = stringResource(R.string.detail_debug_test), color = roles.amb)
-        }
-        if (view.senderLine.isNotBlank()) {
-            Text(view.senderLine, style = MaterialTheme.typography.bodyMedium, color = roles.mu, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-/** The header badge text. The badge says "On hold"; the Allow / Hold / Block control has other words. */
-private fun actionBadgeLabel(action: NjAction): Int =
-    when (action) {
-        NjAction.HOLD -> R.string.detail_on_hold
-        NjAction.BLOCK -> R.string.detail_x_badge_blocked
-        NjAction.ALLOW -> R.string.detail_x_badge_allowed
-    }
-
-@Composable
-private fun ExplanationCard(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    NjCard(modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(NjSpacing.xs)) {
-            Text(stringResource(R.string.detail_what_is_this), style = MaterialTheme.typography.titleMedium, color = NjTheme.roles.tx)
-            Text(text, style = MaterialTheme.typography.bodyLarge, color = NjTheme.roles.mu)
-        }
-    }
-}
-
-/** The text of the message. It is selectable, so the user can copy it without the menu. */
-@Composable
-private fun MessageTextCard(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    NjCard(modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(NjSpacing.xs)) {
-            Text(stringResource(R.string.detail_message_text), style = MaterialTheme.typography.titleMedium, color = NjTheme.roles.tx)
-            SelectionContainer {
-                Text(text, style = MaterialTheme.typography.bodyLarge, color = NjTheme.roles.tx)
+            detail.addresses.forEach { fact ->
+                add { DetailKvRow(label = fact.label, value = fact.value, mono = fact.mono) }
             }
         }
-    }
+    if (rows.isEmpty()) return
+    DetailSection(title = stringResource(R.string.v2det_group_addresses), modifier = modifier) { DetailRowGroup(rows) }
 }
 
 /**
- * The Evidence card: the decoded facts with a real value, then the format errors, then the anomaly rows, then the other
- * types that match. Researcher mode adds the wire code after each anomaly name and each other type.
+ * The Raw PDU section (Researcher mode). Closed, it shows the first bytes as text. Open, each byte is a button that
+ * selects its decoded field, and the decoded fields and the pipeline trace follow. The hex sits on the card surface.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EvidenceCard(
-    view: DetailView,
-    researcher: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val roles = NjTheme.roles
-    NjCard(modifier) {
-        Text(stringResource(R.string.detail_evidence), style = MaterialTheme.typography.titleMedium, color = roles.tx)
-        factsWithValue(view.evidence).forEach { fact ->
-            NjRowDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = NjSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(NjSpacing.m),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(fact.label, style = MaterialTheme.typography.bodyMedium, color = roles.mu, modifier = Modifier.weight(1f))
-                SelectionContainer(Modifier.weight(1f, fill = false)) {
-                    Text(
-                        fact.value,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = roles.tx,
-                        textAlign = TextAlign.End,
-                    )
-                }
-            }
-        }
-        // No "No format errors found" line. A real format error still shows.
-        if (view.formatErrors.isNotEmpty()) {
-            Spacer(Modifier.height(NjSpacing.s))
-            view.formatErrors.forEach { EvidenceNote(NjIcons.Warning, roles.hi, it) }
-        }
-        if (view.anomalies.isNotEmpty()) {
-            Spacer(Modifier.height(NjSpacing.s))
-            Text(stringResource(R.string.detail_x_anomalies), style = MaterialTheme.typography.titleSmall, color = roles.tx)
-            view.anomalies.forEach {
-                EvidenceNote(NjIcons.Warning, severityColor(roles, it.severity), withCode(it.text, it.code, researcher))
-            }
-        }
-        if (view.extraMatches.isNotEmpty()) {
-            Spacer(Modifier.height(NjSpacing.s))
-            Text(stringResource(R.string.detail_x_extra_subtypes), style = MaterialTheme.typography.titleSmall, color = roles.tx)
-            view.extraMatches.forEach { EvidenceNote(NjIcons.Info, roles.mu, withCode(it.text, it.code, researcher)) }
-        }
-    }
-}
-
-/** Researcher mode shows the wire code after the plain words, in the same " · " form as the PID and DCS rows. */
-private fun withCode(
-    text: String,
-    code: String,
-    researcher: Boolean,
-): String = if (researcher && code.isNotBlank() && code != text) "$text · $code" else text
-
-/** One line of the Evidence card: a small icon in a colour, then text. */
-@Composable
-private fun EvidenceNote(
-    icon: ImageVector,
-    color: Color,
-    text: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = NjSpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(NjSpacing.s + 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = NjTheme.roles.tx)
-    }
-}
-
-/**
- * The "What happened" timeline: one dot, one text and one time for each step. A step with a linked message (a delivery report, or
- * the sent message of a report) opens that message when the user taps it.
- */
-@Composable
-private fun TimelineCard(
-    steps: List<TimelineStep>,
-    onOpenMessage: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val roles = NjTheme.roles
-    NjCard(modifier) {
-        Text(stringResource(R.string.detail_timeline_title), style = MaterialTheme.typography.titleMedium, color = roles.tx)
-        Spacer(Modifier.height(NjSpacing.s))
-        steps.forEachIndexed { index, step ->
-            val last = index == steps.lastIndex
-            val link = step.linkId
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .then(
-                            if (link != null) {
-                                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenMessage(link) }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                horizontalArrangement = Arrangement.spacedBy(NjSpacing.s + 4.dp),
-            ) {
-                Column(Modifier.fillMaxHeight().width(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier
-                            .padding(top = 6.dp)
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(toneColor(roles, step.tone)),
-                    )
-                    if (!last) Box(Modifier.width(2.dp).weight(1f).background(roles.line))
-                }
-                Row(
-                    modifier = Modifier.weight(1f).padding(bottom = if (last) 0.dp else NjSpacing.s + 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-                ) {
-                    Text(
-                        step.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = roles.tx,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        step.time,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = roles.mu,
-                    )
-                    // A step that opens a linked message shows the chevron of a list row.
-                    if (link != null) {
-                        Icon(NjIcons.Chevron, contentDescription = null, tint = roles.mu, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun toneColor(
-    roles: NjRoles,
-    tone: TimelineTone,
-): Color =
-    when (tone) {
-        TimelineTone.INFO -> roles.acc
-        TimelineTone.HOLD -> roles.amb
-        TimelineTone.BLOCK, TimelineTone.FAIL -> roles.hi
-        TimelineTone.OK -> roles.ok
-    }
-
-@Composable
-private fun PartsCard(
-    view: DetailView,
-    modifier: Modifier = Modifier,
-) {
-    NjCard(modifier) {
-        Text(stringResource(R.string.detail_parts), style = MaterialTheme.typography.titleMedium, color = NjTheme.roles.tx)
-        Spacer(Modifier.height(NjSpacing.xs))
-        view.parts.forEach { part ->
-            Text(
-                stringResource(R.string.detail_part_arrival, part.index, part.at),
-                style = MaterialTheme.typography.bodySmall,
-                color = NjTheme.roles.mu,
-            )
-        }
-        val purge = view.purgeText
-        when {
-            // The plural owns the "Waiting for n parts" sentence and its purge date.
-            view.partsWaiting > 0 && purge != null -> {
-                NjCaption(pluralStringResource(R.plurals.msgs_parts_waiting, view.partsWaiting, view.partsWaiting, purge))
-            }
-
-            purge != null -> {
-                NjCaption(stringResource(R.string.detail_purge, purge))
-            }
-        }
-    }
-}
-
-/** The Raw PDU card (Researcher mode): hex bytes, decoded fields and the pipeline trace, behind Show / Hide. */
-@Composable
-private fun RawCard(
+private fun RawSection(
     detail: DetailView,
     expanded: Boolean,
     selected: DecodedNode?,
     onAction: (DetailAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val roles = NjTheme.roles
-    NjCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.detail_raw_pdu), style = MaterialTheme.typography.titleMedium, color = roles.tx)
-                Text(stringResource(R.string.detail_raw_pdu_sub), style = MaterialTheme.typography.bodyMedium, color = roles.mu)
+    val size = detail.raw.size
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(NjSpacing.m)) {
+        DetailSection(title = stringResource(R.string.detail_raw_pdu), aside = stringResource(R.string.v2det_bytes, size)) {
+            NjCard {
+                if (expanded) {
+                    LinkedHexView(
+                        bytes = detail.raw,
+                        selected = selected,
+                        onByte = { offset -> onAction(DetailAction.SelectField(deepestNodeAt(detail.decoded, offset))) },
+                    )
+                } else {
+                    HexPreview(detail.raw)
+                }
+                FlowRow(
+                    modifier = Modifier.padding(top = NjSpacing.s),
+                    horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(NjSpacing.xs),
+                ) {
+                    NjTonalButton(
+                        text = stringResource(R.string.detail_copy_hex),
+                        onClick = { onAction(DetailAction.CopyHex) },
+                        icon = NjLineIcons.Copy,
+                    )
+                    NjTonalButton(
+                        text = if (expanded) stringResource(R.string.v2det_raw_less) else stringResource(R.string.v2det_raw_all, size),
+                        onClick = { onAction(DetailAction.ToggleTechnical) },
+                    )
+                }
             }
-            NjTextButton(
-                text = stringResource(if (expanded) R.string.detail_x_raw_hide else R.string.detail_raw_show),
-                onClick = { onAction(DetailAction.ToggleTechnical) },
-            )
         }
-        if (expanded) {
-            Column(Modifier.padding(top = NjSpacing.s), verticalArrangement = Arrangement.spacedBy(NjSpacing.m)) {
-                NjCaption(stringResource(R.string.detail_select_hint))
-                LinkedHexView(
-                    bytes = detail.raw,
-                    selected = selected,
-                    onByte = { offset -> onAction(DetailAction.SelectField(deepestNodeAt(detail.decoded, offset))) },
-                )
-                NjSectionHeader(stringResource(R.string.detail_decoded))
+        if (expanded && detail.decoded.isNotEmpty()) {
+            DetailSection(title = stringResource(R.string.detail_decoded)) {
                 DecodedTree(
                     nodes = detail.decoded,
                     selected = selected,
                     onSelect = { node -> onAction(DetailAction.SelectField(node)) },
                 )
-                NjSectionHeader(stringResource(R.string.detail_trace_title))
-                TraceList(detail.trace)
             }
         }
-    }
-}
-
-/** Release, Block similar and Delete as equal tiles. [DetailView.buttons] says which of them show. */
-@Composable
-private fun Actions(
-    view: DetailView,
-    onAction: (DetailAction) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-            view.buttons.forEach { button ->
-                when (button) {
-                    DetailButton.RELEASE -> {
-                        ActionTile(
-                            label = stringResource(R.string.detail_release),
-                            icon = DetailIcons.Release,
-                            container = NjTheme.roles.acc,
-                            content = NjTheme.roles.bg,
-                            onClick = { onAction(DetailAction.Release) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-
-                    DetailButton.BLOCK_SIMILAR -> {
-                        ActionTile(
-                            label = stringResource(R.string.detail_block_similar),
-                            icon = DetailIcons.Block,
-                            container = NjTheme.roles.s1,
-                            content = NjTheme.roles.hi,
-                            onClick = { onAction(DetailAction.OpenRule) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-
-                    DetailButton.DELETE -> {
-                        ActionTile(
-                            label = stringResource(R.string.detail_delete),
-                            icon = NjIcons.Delete,
-                            container = NjTheme.roles.s1,
-                            content = NjTheme.roles.tx,
-                            onClick = { onAction(DetailAction.AskDelete) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+        if (expanded && detail.trace.isNotEmpty()) {
+            DetailSection(title = stringResource(R.string.detail_trace_title)) {
+                NjGroup {
+                    detail.trace.forEachIndexed { index, row ->
+                        if (index > 0) NjRowDivider()
+                        DetailKvRow(
+                            label = row.stage,
+                            value = listOfNotNull(row.relative, row.detail).filter { it.isNotBlank() }.joinToString(DATA_SEPARATOR),
                         )
                     }
                 }
@@ -854,32 +687,43 @@ private fun Actions(
     }
 }
 
+/** How many rows of 8 bytes the closed Raw PDU section shows. */
+private const val PREVIEW_ROWS = 5
+private const val BYTES_PER_ROW = 8
+
+/** The first bytes of the PDU as monospace text: the offset, then 8 bytes on each line. A screen reader gets the size. */
 @Composable
-private fun ActionTile(
-    label: String,
-    icon: ImageVector,
-    container: Color,
-    content: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(onClick = onClick, modifier = modifier.heightIn(min = 76.dp), shape = NjShape.card, color = container) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = NjSpacing.s, vertical = NjSpacing.m),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.height(NjSpacing.xs))
-            Text(
-                label,
-                style = MaterialTheme.typography.titleSmall,
-                color = content,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-            )
+private fun HexPreview(bytes: ByteArray) {
+    if (bytes.isEmpty()) return
+    val roles = NjTheme.roles
+    val spoken = stringResource(R.string.v2det_raw_cd, bytes.size)
+    val offsetColor = roles.mu
+    val text =
+        remember(bytes, offsetColor) {
+            buildAnnotatedString {
+                val shown = minOf(bytes.size, PREVIEW_ROWS * BYTES_PER_ROW)
+                var offset = 0
+                while (offset < shown) {
+                    val end = minOf(offset + BYTES_PER_ROW, shown)
+                    if (offset > 0) append("\n")
+                    withStyle(SpanStyle(color = offsetColor)) { append("%04X".format(offset)) }
+                    for (i in offset until end) append(" %02X".format(bytes[i]))
+                    offset = end
+                }
+                if (shown < bytes.size) append(" \u2026")
+            }
         }
-    }
+    Text(
+        text = text,
+        style = NjType.mono,
+        color = roles.tx,
+        softWrap = false,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .clearAndSetSemantics { contentDescription = spoken },
+    )
 }
 
 @Composable
@@ -888,20 +732,22 @@ private fun LinkedRecords(
     onOpenMessage: (Long) -> Unit,
 ) {
     if (view.links.isNotEmpty()) {
-        NjSectionHeader(stringResource(R.string.detail_links))
-        NjGroup {
-            view.links.forEachIndexed { index, link ->
-                if (index > 0) NjRowDivider()
-                LinkedRowItem(link, onOpenMessage)
+        DetailSection(title = stringResource(R.string.detail_links)) {
+            NjGroup {
+                view.links.forEachIndexed { index, link ->
+                    if (index > 0) NjRowDivider()
+                    LinkedRowItem(link, onOpenMessage)
+                }
             }
         }
     }
     if (view.siblings.isNotEmpty()) {
-        NjSectionHeader(stringResource(R.string.detail_siblings))
-        NjGroup {
-            view.siblings.forEachIndexed { index, link ->
-                if (index > 0) NjRowDivider()
-                LinkedRowItem(link, onOpenMessage)
+        DetailSection(title = stringResource(R.string.detail_siblings)) {
+            NjGroup {
+                view.siblings.forEachIndexed { index, link ->
+                    if (index > 0) NjRowDivider()
+                    LinkedRowItem(link, onOpenMessage)
+                }
             }
         }
     }
@@ -915,7 +761,11 @@ private fun LinkedRowItem(
     NjListRow(title = row.title, supporting = row.caption, onClick = { onOpenMessage(row.id) })
 }
 
-/** Bytes are labelled so TalkBack reads the offset rather than a wall of hex. */
+/**
+ * All bytes of the PDU, 8 on each line, on the card surface. A tap on a byte selects its decoded field, and the
+ * bytes of the selected field have the accent fill. Bytes are labelled so TalkBack reads the offset rather than a
+ * wall of hex.
+ */
 @Composable
 private fun LinkedHexView(
     bytes: ByteArray,
@@ -923,46 +773,36 @@ private fun LinkedHexView(
     onByte: (Int) -> Unit,
 ) {
     if (bytes.isEmpty()) return
+    val roles = NjTheme.roles
     val scroll = rememberScrollState()
     val byteFormat = stringResource(R.string.detail_hex_byte)
+    val selectLabel = stringResource(R.string.v2det_select_field)
     val byteDescription = { offsetText: String, byteText: String -> byteFormat.format(offsetText, byteText) }
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(NjShape.card)
-                .background(NjTheme.roles.s2)
-                .padding(horizontal = NjSpacing.s, vertical = NjSpacing.s)
-                .horizontalScroll(scroll),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(NjSpacing.xs),
     ) {
         var offset = 0
         while (offset < bytes.size) {
-            val end = minOf(offset + 8, bytes.size)
+            val end = minOf(offset + BYTES_PER_ROW, bytes.size)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "%04X".format(offset),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier.width(48.dp),
-                )
+                Text("%04X".format(offset), style = NjType.mono, color = roles.mu, modifier = Modifier.width(48.dp))
                 for (i in offset until end) {
                     val inRange = selected != null && i >= selected.offset && i < selected.offset + selected.length
                     Box(
                         modifier =
                             Modifier
-                                // 48 dp is the minimum touch target; the glyph stays 12 sp in the centre.
+                                // 48 dp is the minimum touch target; the glyph stays small in the centre.
                                 .size(48.dp)
-                                .background(if (inRange) NjTheme.roles.acc.copy(alpha = SELECTED_ALPHA) else Color.Transparent)
-                                .clickable(role = Role.Button) { onByte(i) }
+                                .clip(NjShape.chip)
+                                .background(if (inRange) roles.acc.copy(alpha = SELECTED_ALPHA) else Color.Transparent)
+                                .clickable(role = Role.Button, onClickLabel = selectLabel) { onByte(i) }
                                 .semantics {
                                     contentDescription = byteDescription("%04X".format(i), "%02X".format(bytes[i]))
                                 },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            "%02X".format(bytes[i]),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        )
+                        Text("%02X".format(bytes[i]), style = NjType.mono, color = roles.tx)
                     }
                 }
             }
@@ -1155,7 +995,7 @@ private fun DetailDarkSentPreview() {
     }
 }
 
-private fun previewView(): DetailView =
+internal fun previewView(): DetailView =
     DetailView(
         id = 1,
         eventId = "e1",
@@ -1167,7 +1007,7 @@ private fun previewView(): DetailView =
         isReviewed = true,
         explanation =
             "NightJar cannot read this push message, because its header is wrong: WSP header length is wrong. " +
-                "Attackers can use damaged push messages to crash a phone. By default, NightJar blocks this type of message.",
+                "The cause can be a transmission fault or a message made to stop the phone service.",
         detections = emptyList(),
         facts = emptyList(),
         fateText = "NightJar blocked it",
@@ -1198,25 +1038,45 @@ private fun previewView(): DetailView =
         senderLine = "From +1…821 · Fri 13 Nov, 21:14",
         evidence =
             listOf(
-                DetailFact("Protocol ID (TP-PID)", "0x00 · Normal", mono = true),
-                DetailFact("Data coding (TP-DCS)", "0x04 · 8-bit data", mono = true),
-                DetailFact("User data length", "140", mono = true),
-                DetailFact("Destination port", "2948 · WAP push", mono = true),
-                DetailFact("Service centre", "+1…001", mono = true),
+                DetailFact("PID", "0x00 · Normal", mono = true),
+                DetailFact("DCS", "0x04 · 8-bit data", mono = true),
+                DetailFact("UDL", "140", mono = true),
             ),
+        addresses =
+            listOf(
+                DetailFact("SMSC", "+1…001", mono = true),
+                DetailFact("SIM", "SIM 1 · SMS (CS)"),
+            ),
+        headers =
+            listOf(
+                DetailFact("Port", "2948", mono = true),
+                DetailFact("Content type", "application/vnd.wap.sic", mono = true),
+            ),
+        policyData = "Block · Recommended",
         anomalies = listOf(AnomalyRow("WSP header length is wrong", Severity.HIGH, AnomalyCode.WSP_HLEN.wire())),
         extraMatches = emptyList(),
         timeline =
             listOf(
-                TimelineStep("Phone service received it", "21:14:03", TimelineTone.INFO),
-                TimelineStep("Classified as Malformed WAP push", "21:14:03", TimelineTone.INFO),
-                TimelineStep("NightJar blocked it", "21:14:03", TimelineTone.BLOCK),
+                TimelineStep("Phone service received it", "21:14:03", TimelineTone.INFO, label = "Received", data = "SMS (CS)"),
+                TimelineStep(
+                    "Classified as Malformed WAP push",
+                    "21:14:03",
+                    TimelineTone.INFO,
+                    label = "Classified",
+                    data = ClassId.WAP_UNREADABLE.name,
+                ),
+                TimelineStep("Rule action: Block", "21:14:03", TimelineTone.INFO, label = "Rule matched", data = "Block"),
+                TimelineStep("NightJar blocked it", "21:14:03", TimelineTone.BLOCK, label = "Blocked", data = Fate.BLOCKED.name),
             ),
         buttons = detailButtonsFor(isQuarantined = false, releasable = false, direction = Direction.IN, fate = Fate.BLOCKED),
+        outcome = MessageOutcome.BLOCKED,
+        ruleAction = RuleAction.BLOCK,
+        timeText = "Fri 13 Nov, 21:14",
+        policyText = "The Recommended preset blocks this type of message.",
     )
 
 /** A sent message with two delivery reports. A sent message has no action badge and no Block similar tile. */
-private fun previewSentView(): DetailView =
+internal fun previewSentView(): DetailView =
     previewView().copy(
         title = "Sent message",
         classId = ClassId.NORMAL,
@@ -1225,15 +1085,38 @@ private fun previewSentView(): DetailView =
         explanation = "You sent this message.",
         fateText = "Sent",
         anomalies = emptyList(),
-        evidence = listOf(DetailFact("Service centre", "+1…001", mono = true)),
+        evidence = emptyList(),
+        addresses = listOf(DetailFact("SMSC", "+1…001", mono = true), DetailFact("SIM", "SIM 1 · Sent (CS)")),
+        headers = emptyList(),
+        policyData = "",
         family = ClassFamily.OUTBOUND,
         actionBadge = null,
         senderLine = "Fri 13 Nov, 21:20",
         timeline =
             listOf(
-                TimelineStep("Phone service sent it", "21:20:01", TimelineTone.INFO),
-                TimelineStep("Delivery report: pending", "21:20:02", TimelineTone.INFO, linkId = 2),
-                TimelineStep("Delivery report: delivered", "21:20:09", TimelineTone.OK, linkId = 3),
+                TimelineStep("Phone service sent it", "21:20:01", TimelineTone.INFO, label = "Sent", data = "Sent (CS)"),
+                TimelineStep(
+                    "Delivery report: pending",
+                    "21:20:02",
+                    TimelineTone.INFO,
+                    linkId = 2,
+                    label = "Delivery report",
+                    data = "Pending",
+                ),
+                TimelineStep(
+                    "Delivery report: delivered",
+                    "21:20:09",
+                    TimelineTone.OK,
+                    linkId = 3,
+                    label = "Delivery report",
+                    data = "Delivered",
+                ),
             ),
         buttons = detailButtonsFor(isQuarantined = false, releasable = false, direction = Direction.OUT, fate = Fate.SENT),
+        outcome = MessageOutcome.SENT,
+        ruleAction = null,
+        originatorText = null,
+        timeText = "Fri 13 Nov, 21:20",
+        // A sent message has no policy line: the class actions apply to incoming messages only.
+        policyText = "",
     )

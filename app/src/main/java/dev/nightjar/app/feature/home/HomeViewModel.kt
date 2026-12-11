@@ -1,9 +1,8 @@
 package dev.nightjar.app.feature.home
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.paging.PagingData
-import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.nightjar.app.core.ipc.PayloadConnection
 import dev.nightjar.app.core.settings.SettingsStore
@@ -12,18 +11,19 @@ import dev.nightjar.app.data.audit.AuditAction
 import dev.nightjar.app.data.audit.AuditActor
 import dev.nightjar.app.data.audit.AuditLog
 import dev.nightjar.app.data.model.FilterSpec
-import dev.nightjar.app.data.model.MessageListItem
 import dev.nightjar.app.data.repository.Clock
 import dev.nightjar.app.data.repository.MessageRepository
 import dev.nightjar.app.data.repository.WeekCounts
 import dev.nightjar.app.domain.ClassRegistry
 import dev.nightjar.app.domain.protection.ProtectionCopy
+import dev.nightjar.app.domain.protection.ProtectionReport
 import dev.nightjar.app.domain.text.Strings
 import dev.nightjar.app.domain.text.Templates
 import dev.nightjar.app.domain.text.genericTitle
 import dev.nightjar.app.domain.text.simNames
 import dev.nightjar.app.feature.classify.QuarantineReleaser
-import dev.nightjar.app.feature.classify.ReleaseOutcome
+import dev.nightjar.app.feature.detail.ReleaseAttempt
+import dev.nightjar.app.feature.detail.attemptRelease
 import dev.nightjar.app.feature.messages.FeedFilterController
 import dev.nightjar.app.feature.protection.ProtectionMonitor
 import dev.nightjar.contract.ClassId
@@ -74,6 +74,24 @@ data class HomeUiState(
     val maskNumbers: Boolean = false,
     /** The 0-based SIM slots with a ready SIM card, for "NightJar monitors SIM 1 and SIM 2". */
     val simSlots: List<Int> = emptyList(),
+    /** True until the first protection report comes. The header then says "Starting", never a state without proof. */
+    val statusPending: Boolean = false,
+    /** False when the blocking hooks are absent on this phone. That is a limit of the phone, not a fault. */
+    val firewallAvailable: Boolean = true,
+    /** The technical name of the capture hook that failed, when the report names one. */
+    val failedHook: String? = null,
+    /** The message database gave an error. Home shows the error state with "Try again". */
+    val loadError: Boolean = false,
+    /** False when no counted message of any age is stored: Home shows its empty state. */
+    val hasMessages: Boolean = true,
+    /** The range of the charts. */
+    val range: HomeRange = HomeRange.DAYS_7,
+    /** The chart data of [range]. Null until the first result; the legacy week fields then feed the charts. */
+    val stats: HomeStats? = null,
+    /** "Needs attention", ranked. Null when the caller of the screen passes the rows itself. */
+    val attention: AttentionSummary? = null,
+    /** The last four weeks of each SIM slot that has a message in them. The SIM cards draw them as day cells. */
+    val simActivity: List<SimActivity> = emptyList(),
 )
 
 /** What Home tells the user about an action it completed. */
@@ -90,15 +108,12 @@ sealed interface HomeEvent {
     data object Released : HomeEvent
 
     /**
-     * The release did not work. [code] is a technical `RELEASE_*` code without message content; the
-     * screen shows the matching text, never the code.
+     * The release did not work. [text] gives the cause and the next action, the same text as Messages and the detail
+     * screen show for this cause. It has no placeholders and no message content.
      */
     data class ReleaseFailed(
-        val code: String,
+        @param:StringRes val text: Int,
     ) : HomeEvent
-
-    /** No releaser is bound, for example the module is not running. */
-    data object ReleaseUnavailable : HomeEvent
 }
 
 /** User intents of Home. */
@@ -118,6 +133,14 @@ sealed interface HomeAction {
     data class UndoSafeMode(
         val enabled: Boolean,
     ) : HomeAction
+
+    /** Shows the charts for [range]. */
+    data class SetRange(
+        val range: HomeRange,
+    ) : HomeAction
+
+    /** Reads the message counts again after an error. */
+    data object Retry : HomeAction
 }
 
 /**
@@ -139,6 +162,7 @@ data class HomeDependencies
         val audit: AuditLog,
         val releasers: Set<@JvmSuppressWildcards QuarantineReleaser>,
         val sims: SimSlots,
+        val stats: HomeStatsRepository,
     )
 
 /**
@@ -152,16 +176,18 @@ class HomeViewModel
     constructor(
         private val deps: HomeDependencies,
     ) : ViewModel() {
-        private val state = MutableStateFlow(HomeUiState())
+        private val state = MutableStateFlow(HomeUiState(statusPending = true))
         val uiState: StateFlow<HomeUiState> = state.asStateFlow()
 
         /** One-shot events. A channel keeps an event sent while the screen does not collect (configuration change). */
         private val events = Channel<HomeEvent>(Channel.BUFFERED)
         val eventFlow: Flow<HomeEvent> = events.receiveAsFlow()
 
-        /** The newest held or Suspicious messages that are not reviewed; the screen shows at most [ATTENTION_LIMIT]. */
-        val attention: Flow<PagingData<MessageListItem>> =
-            deps.messages.feed(ATTENTION_FILTER).cachedIn(viewModelScope)
+        /** The range of the charts. A change restarts the count queries. */
+        private val range = MutableStateFlow(HomeRange.DAYS_7)
+
+        /** Counts the reads of the database. "Try again" adds one, which restarts every query. */
+        private val reload = MutableStateFlow(0)
 
         private val zone: ZoneId = ZoneId.systemDefault()
 
@@ -186,27 +212,52 @@ class HomeViewModel
 
         init {
             viewModelScope.launch {
-                // The new day restarts the query; the value itself is only the trigger.
-                timeWindows.collectLatest { _ ->
-                    deps.messages
-                        .weekStats(deps.clock.now(), zone)
-                        .collect { week ->
+                // A new day, a new range or "Try again" restarts the queries. The counts come from SQL aggregates.
+                combine(timeWindows, range, reload) { _, selected, _ -> selected }.collectLatest { selected ->
+                    guarded {
+                        deps.stats.stats(deps.clock.now(), zone, selected).collect { stats ->
+                            val types =
+                                stats.classes.map { row ->
+                                    TypeRow(
+                                        classId = row.classId,
+                                        title = deps.strings.genericTitle(ClassRegistry.of(row.classId).titleKey),
+                                        count = row.counts.total,
+                                    )
+                                }
                             state.update {
                                 it.copy(
                                     loading = false,
-                                    week = week.totals,
-                                    days = weekDayBars(week.days, zone),
-                                    byType =
-                                        byTypeRows(week.byClass).map { row ->
-                                            TypeRow(
-                                                classId = row.classId,
-                                                title = deps.strings.genericTitle(ClassRegistry.of(row.classId).titleKey),
-                                                count = row.count,
-                                            )
-                                        },
+                                    loadError = false,
+                                    stats = stats,
+                                    week = stats.totals.toWeekCounts(),
+                                    days = stats.days.map { day -> DayBar(day.date.toString(), day.counts.total, day.filter) },
+                                    byType = types,
                                 )
                             }
                         }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                // The day cells of the SIM cards end with today, so a new day restarts the query.
+                combine(timeWindows, reload) { _, _ -> }.collectLatest {
+                    guarded {
+                        deps.stats.simActivity(deps.clock.now(), zone, SIM_GRID_DAYS).collect { sims ->
+                            state.update { it.copy(simActivity = sims) }
+                        }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                reload.collectLatest {
+                    guarded {
+                        deps.stats.attention(ATTENTION_LIMIT).collect { summary -> state.update { it.copy(attention = summary) } }
+                    }
+                }
+            }
+            viewModelScope.launch {
+                reload.collectLatest {
+                    guarded { deps.stats.hasMessages().collect { any -> state.update { it.copy(hasMessages = any) } } }
                 }
             }
             viewModelScope.launch {
@@ -226,10 +277,12 @@ class HomeViewModel
                             )
                         state.update {
                             it.copy(
-                                loading = false,
+                                statusPending = false,
                                 heroTitle = title,
                                 heroBody = body,
                                 status = homeStatus(report),
+                                firewallAvailable = report.firewallAvailable,
+                                failedHook = report.failedHook,
                             )
                         }
                     }
@@ -244,10 +297,31 @@ class HomeViewModel
 
         fun onAction(action: HomeAction) {
             when (action) {
-                HomeAction.Refresh -> refresh()
-                is HomeAction.Release -> release(action.messageId)
-                is HomeAction.SetSafeMode -> setSafeMode(action.enabled, undoable = true)
-                is HomeAction.UndoSafeMode -> setSafeMode(action.enabled, undoable = false)
+                HomeAction.Refresh -> {
+                    refresh()
+                }
+
+                is HomeAction.Release -> {
+                    release(action.messageId)
+                }
+
+                is HomeAction.SetSafeMode -> {
+                    setSafeMode(action.enabled, undoable = true)
+                }
+
+                is HomeAction.UndoSafeMode -> {
+                    setSafeMode(action.enabled, undoable = false)
+                }
+
+                is HomeAction.SetRange -> {
+                    range.value = action.range
+                    state.update { it.copy(range = action.range) }
+                }
+
+                HomeAction.Retry -> {
+                    state.update { it.copy(loading = true, loadError = false) }
+                    reload.update { it + 1 }
+                }
             }
         }
 
@@ -284,10 +358,6 @@ class HomeViewModel
             deps.feedFilter.openFiltered(ATTENTION_FILTER)
         }
 
-        fun openClass(classId: ClassId) {
-            deps.feedFilter.openFiltered(classFilter(classId))
-        }
-
         /** Opens the feed with [filter]. Used by the strip columns, the chart bars and the other drill-downs of Home. */
         fun openFilter(filter: FilterSpec) {
             deps.feedFilter.openFiltered(filter)
@@ -318,19 +388,46 @@ class HomeViewModel
         /**
          * The Release quick action of a held message. Same call as the detail screen. A released message is
          * marked released at once, so it leaves "Needs attention" without waiting for the payload event (APPDATA-X03).
+         * A release that did not work shows its cause and the next action, the same text as the detail screen.
          */
         private fun release(messageId: Long) {
-            val releaser = deps.releasers.firstOrNull()
             viewModelScope.launch {
-                val outcome = if (releaser == null) null else catching { releaser.release(messageId) }
-                if (outcome is ReleaseOutcome.Released) catching { deps.messages.setQuarantineState(messageId, quarantined = false) }
+                val attempt = attemptRelease(deps.releasers, messageId) { refreshedProtection() }
                 events.send(
-                    when (outcome) {
-                        is ReleaseOutcome.Released -> HomeEvent.Released
-                        is ReleaseOutcome.Failed -> HomeEvent.ReleaseFailed(outcome.reason)
-                        null -> HomeEvent.ReleaseUnavailable
+                    when (attempt) {
+                        ReleaseAttempt.Released -> {
+                            catching { deps.messages.setQuarantineState(messageId, quarantined = false) }
+                            HomeEvent.Released
+                        }
+
+                        is ReleaseAttempt.NotReleased -> {
+                            HomeEvent.ReleaseFailed(attempt.text)
+                        }
                     },
                 )
+            }
+        }
+
+        /**
+         * The protection report, read again after a failed release: it tells "module not active" from "this app process
+         * has no connection". A failed refresh keeps the previous report.
+         */
+        private suspend fun refreshedProtection(): ProtectionReport? {
+            catching { deps.protection.refresh() }
+            return deps.protection.report.value
+        }
+
+        /**
+         * Runs a database collection. A failure shows the error state of Home and ends this collection; "Try again"
+         * starts it again. Cancellation is rethrown, so a cancelled job stops.
+         */
+        private suspend fun guarded(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(loading = false, loadError = true) }
             }
         }
 

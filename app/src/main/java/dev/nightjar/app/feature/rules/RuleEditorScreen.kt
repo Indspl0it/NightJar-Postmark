@@ -1,17 +1,14 @@
 package dev.nightjar.app.feature.rules
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,51 +16,42 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.nightjar.app.R
 import dev.nightjar.app.core.security.NumberDisplay
-import dev.nightjar.app.core.security.formatNumber
 import dev.nightjar.app.core.settings.ThemeMode
-import dev.nightjar.app.domain.ClassRegistry
 import dev.nightjar.app.ui.components.NjCaption
 import dev.nightjar.app.ui.components.NjCard
 import dev.nightjar.app.ui.components.NjChoiceRow
 import dev.nightjar.app.ui.components.NjDialog
 import dev.nightjar.app.ui.components.NjEmptyState
-import dev.nightjar.app.ui.components.NjGroup
+import dev.nightjar.app.ui.components.NjIcons
 import dev.nightjar.app.ui.components.NjOption
-import dev.nightjar.app.ui.components.NjPrimaryButton
-import dev.nightjar.app.ui.components.NjRowDivider
 import dev.nightjar.app.ui.components.NjSegmented
 import dev.nightjar.app.ui.components.NjSwitchRow
-import dev.nightjar.app.ui.components.NjTextButton
 import dev.nightjar.app.ui.components.NjTextField
-import dev.nightjar.app.ui.components.NjTonalButton
 import dev.nightjar.app.ui.components.njEnter
 import dev.nightjar.app.ui.nav.NavActions
 import dev.nightjar.app.ui.nav.Route
-import dev.nightjar.app.ui.text.LocalStrings
-import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
 import dev.nightjar.contract.ClassId
+import dev.nightjar.contract.Verdict
 import dev.nightjar.rules.StringMatch
 
 /**
- * Rule editor (-01,.06).
+ * Rule editor.
  *
- * Four stepped cards (When, Then, Name and status, Test) above a sticky Save bar. Problems are shown under the field they
- * belong to, and the Save bar says why it is disabled.
+ * The rule in one plain sentence, then four sections (Conditions, Action, Name and status, Preview) above a sticky Save
+ * bar. Each section is a grouped list. A problem is shown next to the field it belongs to, and the Save bar says why
+ * Save is off. Back with changes asks before it drops them.
  */
 @Composable
 fun RuleEditorScreen(
@@ -79,6 +67,7 @@ fun RuleEditorScreen(
     val saveFailed = stringResource(R.string.rule_edit_save_failed)
     val loadFailed = stringResource(R.string.rule_edit_load_failed)
     val currentActions by rememberUpdatedState(actions)
+    val editorActions = remember(viewModel) { ViewModelEditorActions(viewModel) }
 
     LaunchedEffect(route) { viewModel.initialise(route.ruleId, route.messageId) }
     LaunchedEffect(state.closed) { if (state.closed) currentActions.back() }
@@ -107,19 +96,124 @@ fun RuleEditorScreen(
 
     BackHandler(enabled = state.dirty && !state.closed) { viewModel.requestClose() }
 
-    val editing = !state.loading && !state.notFound
-    if (editing) {
-        val suggestion = suggestedName(state.draft, display)
+    if (!state.loading && !state.notFound) {
+        val suggestion = editorSuggestedName(state.draft, display)
         LaunchedEffect(suggestion) { if (suggestion.isNotEmpty()) viewModel.applySuggestedName(suggestion) }
     }
 
+    RuleEditorContent(state = state, display = display, snackbar = snackbar, actions = editorActions)
+}
+
+/**
+ * What the user can do in the editor. One type instead of one lambda for each action: the form has many fields, and its
+ * list sections are plain functions. Each function does nothing by default, for previews and screenshot tests.
+ */
+internal interface RuleEditorActions {
+    /** Back from the bar or from the "not found" state. With changes, the ViewModel asks before it closes. */
+    fun back() = Unit
+
+    fun save() = Unit
+
+    fun toggleClass(classId: ClassId) = Unit
+
+    fun setFromEnabled(enabled: Boolean) = Unit
+
+    fun setFromOp(op: StringMatch.Op) = Unit
+
+    fun setFromValue(value: String) = Unit
+
+    fun setSlot(slot: Int?) = Unit
+
+    fun setAction(action: Verdict) = Unit
+
+    fun setEnabled(enabled: Boolean) = Unit
+
+    fun setName(name: String) = Unit
+
+    fun addCondition(kind: ConditionKind) = Unit
+
+    fun updateCondition(condition: DraftCondition) = Unit
+
+    fun removeCondition(condition: DraftCondition) = Unit
+
+    fun setPreviewHex(hex: String) = Unit
+
+    /** Opens the explanation of the limit that stops a block or hold of all normal messages. */
+    fun explainBlockLimit() = Unit
+
+    fun dismissBlockLimit() = Unit
+
+    fun confirmDiscard() = Unit
+
+    fun dismissDiscard() = Unit
+}
+
+/** The editor actions of the running screen: each one goes to the ViewModel. */
+private class ViewModelEditorActions(
+    private val viewModel: RuleEditorViewModel,
+) : RuleEditorActions {
+    override fun back() = viewModel.requestClose()
+
+    override fun save() = viewModel.save()
+
+    override fun toggleClass(classId: ClassId) = viewModel.toggleClass(classId)
+
+    override fun setFromEnabled(enabled: Boolean) = viewModel.setFromEnabled(enabled)
+
+    override fun setFromOp(op: StringMatch.Op) = viewModel.setFromOp(op)
+
+    override fun setFromValue(value: String) = viewModel.setFromValue(value)
+
+    override fun setSlot(slot: Int?) = viewModel.setSlot(slot)
+
+    override fun setAction(action: Verdict) = viewModel.setAction(action)
+
+    override fun setEnabled(enabled: Boolean) = viewModel.setEnabled(enabled)
+
+    override fun setName(name: String) = viewModel.setName(name)
+
+    override fun addCondition(kind: ConditionKind) = viewModel.addCondition(kind)
+
+    override fun updateCondition(condition: DraftCondition) = viewModel.updateCondition(condition)
+
+    override fun removeCondition(condition: DraftCondition) = viewModel.removeCondition(condition)
+
+    override fun setPreviewHex(hex: String) = viewModel.setPreviewHex(hex)
+
+    override fun explainBlockLimit() = viewModel.explainG05()
+
+    override fun dismissBlockLimit() = viewModel.dismissG05()
+
+    override fun confirmDiscard() = viewModel.confirmDiscard()
+
+    override fun dismissDiscard() = viewModel.dismissDiscard()
+}
+
+/**
+ * The editor without its ViewModel: the loading state, the "not found" state or the form, and the two dialogs. [display]
+ * is how a sender is shown (`privacy.maskNumbers`).
+ */
+@Composable
+internal fun RuleEditorContent(
+    state: RuleEditorUiState,
+    display: NumberDisplay,
+    snackbar: SnackbarHostState,
+    actions: RuleEditorActions,
+) {
+    val editing = !state.loading && !state.notFound
+    val title =
+        when {
+            state.notFound -> R.string.screen_s08
+            state.isNew -> R.string.rule_edit_title_new
+            else -> R.string.rule_edit_title_edit
+        }
     ToolScreen(
-        title = stringResource(if (state.isNew) R.string.rule_edit_title_new else R.string.rule_edit_title_edit),
-        onBack = viewModel::requestClose,
+        title = stringResource(title),
+        onBack = actions::back,
         snackbar = snackbar,
         bottomBar =
             if (editing) {
-                { SaveBar(canSave = state.canSave, hasIssues = state.issues.isNotEmpty(), onSave = viewModel::save) }
+                { EditorSaveBar(block = state.saveBlock, issueCount = state.issueCount, onSave = actions::save) }
             } else {
                 null
             },
@@ -130,20 +224,26 @@ fun RuleEditorScreen(
             }
 
             state.notFound -> {
-                item(key = "not-found") {
+                item(key = "not-found", contentType = "state") {
                     NjEmptyState(
-                        title = stringResource(R.string.screen_s08),
+                        title = stringResource(R.string.rule_edit_not_found_title),
                         body = stringResource(R.string.rule_edit_not_found),
-                        action = {
-                            NjTonalButton(text = stringResource(R.string.action_back), onClick = { actions.back() })
-                        },
+                        icon = NjIcons.Search,
+                        actionLabel = stringResource(R.string.action_back),
+                        onAction = actions::back,
                         modifier = Modifier.njEnter(1),
                     )
                 }
             }
 
             else -> {
-                ruleEditorItems(state = state, viewModel = viewModel, display = display)
+                item(key = "summary", contentType = "summary") {
+                    EditorSummary(state.draft, display, Modifier.toolCard().njEnter(1))
+                }
+                conditionItems(state, actions)
+                actionItems(state, actions)
+                nameItems(state, actions)
+                previewItems(state, display, actions)
             }
         }
     }
@@ -154,8 +254,8 @@ fun RuleEditorScreen(
             text = stringResource(R.string.dlg_17_body),
             confirmText = stringResource(R.string.dlg_17_confirm),
             dismissText = stringResource(R.string.dlg_17_cancel),
-            onConfirm = viewModel::confirmDiscard,
-            onDismiss = viewModel::dismissDiscard,
+            onConfirm = actions::confirmDiscard,
+            onDismiss = actions::dismissDiscard,
             destructive = true,
         )
     }
@@ -165,242 +265,284 @@ fun RuleEditorScreen(
             text = stringResource(R.string.dlg_07_body),
             confirmText = stringResource(R.string.dlg_07_confirm),
             dismissText = null,
-            onConfirm = viewModel::dismissG05,
-            onDismiss = viewModel::dismissG05,
+            onConfirm = actions::dismissBlockLimit,
+            onDismiss = actions::dismissBlockLimit,
         )
     }
 }
 
-/** Sticky footer: the reason Save is off (when it is) above a full-width Save button. */
+/** One item of a grouped list of the form. [key] is its list key, so an added condition keeps its text field. */
+private class EditorRow(
+    val key: String,
+    val content: @Composable ColumnScope.() -> Unit,
+)
+
+/** [rows] as one grouped list. Each row is its own list item. [enter] is the stagger index of the first row. */
+private fun LazyListScope.editorGroup(
+    rows: List<EditorRow>,
+    enter: Int,
+) {
+    itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, _ -> "row" }) { index, row ->
+        EditorGroupItem(index = index, count = rows.size, modifier = Modifier.njEnter(enter + index), content = row.content)
+    }
+}
+
+/** The padding and the spacing inside a group item that holds a label, a control and its problems. */
 @Composable
-private fun SaveBar(
-    canSave: Boolean,
-    hasIssues: Boolean,
-    onSave: () -> Unit,
-) {
+private fun EditorRowBody(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(NjTheme.roles.s1)
-                .padding(horizontal = NjSpacing.m, vertical = NjSpacing.s + 4.dp),
+        modifier = Modifier.padding(NjSpacing.m),
         verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
-    ) {
-        if (hasIssues && !canSave) {
-            Text(
-                text = stringResource(R.string.rule_edit_save_disabled),
-                style = MaterialTheme.typography.bodySmall,
-                color = NjTheme.roles.hi,
-            )
-        }
-        NjPrimaryButton(
-            text = stringResource(R.string.rule_edit_save),
-            onClick = onSave,
-            enabled = canSave,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+        content = content,
+    )
 }
 
-/** The form of the editor as list items: the When step here, the other steps in [ruleOutcomeItems]. */
-@OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.ruleEditorItems(
-    state: RuleEditorUiState,
-    viewModel: RuleEditorViewModel,
-    display: NumberDisplay,
-) {
-    val draft = state.draft
+// ------------------------------------------------------------------ conditions
 
-    // ---- When
-    item(key = "when-header") { ToolSection(stringResource(R.string.rule_edit_when), Modifier.njEnter(1)) }
-    item(key = "when-type") {
-        NjCard(Modifier.toolCard().njEnter(2)) {
-            FieldLabel(stringResource(R.string.rule_edit_type), stringResource(R.string.rule_edit_type_hint))
-            FlowRow(
-                modifier = Modifier.padding(top = NjSpacing.s),
-                horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-            ) {
-                ruleEditorClasses.forEach { classId ->
-                    FilterChip(
-                        selected = classId in draft.classes,
-                        onClick = { viewModel.toggleClass(classId) },
-                        label = { Text(stringResource(classLabelRes(classId))) },
-                        shape = NjShape.chip,
-                    )
-                }
-            }
-            Issues(state.issuesFor(DraftField.CLASSES))
-        }
+/** The Conditions section: type, sender and SIM, the read-only subtypes, each added condition, and the row that adds one. */
+private fun LazyListScope.conditionItems(
+    state: RuleEditorUiState,
+    actions: RuleEditorActions,
+) {
+    item(key = "conditions-header", contentType = "header") {
+        ToolSection(stringResource(R.string.rule_edit_conditions), Modifier.njEnter(2))
     }
-    item(key = "when-from") {
-        NjCard(Modifier.toolCard().njEnter(3), padding = 0.dp) {
+    val rows = ArrayList<EditorRow>(10)
+    rows += baseConditionRows(state, actions)
+    rows += valueConditionRows(state, actions)
+    rows += choiceConditionRows(state, actions)
+    editorGroup(rows, enter = 3)
+}
+
+/** The conditions that every rule shows: type, sender, SIM, and the subtypes of a preset rule. */
+private fun baseConditionRows(
+    state: RuleEditorUiState,
+    actions: RuleEditorActions,
+): List<EditorRow> {
+    val draft = state.draft
+    val rows = ArrayList<EditorRow>(4)
+    rows +=
+        EditorRow("when-type") {
+            EditorRowBody {
+                EditorFieldLabel(stringResource(R.string.rule_edit_type), stringResource(R.string.rule_edit_type_hint))
+                EditorChips(
+                    options = ruleEditorClasses.map { NjOption(it, stringResource(classLabelRes(it))) },
+                    selected = draft.classes,
+                    onToggle = actions::toggleClass,
+                )
+                EditorIssueLines(state.issuesFor(DraftField.CLASSES))
+            }
+        }
+    rows +=
+        EditorRow("when-from") {
             NjSwitchRow(
                 title = stringResource(R.string.rule_edit_from),
+                supporting = stringResource(R.string.rule_edit_from_hint),
                 checked = draft.fromEnabled,
-                onCheckedChange = viewModel::setFromEnabled,
+                onCheckedChange = actions::setFromEnabled,
             )
             if (draft.fromEnabled) {
                 Column(
                     modifier = Modifier.padding(start = NjSpacing.m, end = NjSpacing.m, bottom = NjSpacing.m),
-                    verticalArrangement = Arrangement.spacedBy(NjSpacing.s + 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
                 ) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-                        StringMatch.Op.entries.forEach { op ->
-                            FilterChip(
-                                selected = draft.fromOp == op,
-                                onClick = { viewModel.setFromOp(op) },
-                                label = { Text(stringResource(matchOpLabelRes(op))) },
-                                shape = NjShape.chip,
-                            )
-                        }
-                    }
+                    EditorOpChips(draft.fromOp, actions::setFromOp)
+                    val error = editorIssueText(state.issuesFor(DraftField.FROM))
                     NjTextField(
                         value = draft.fromValue,
-                        onValueChange = viewModel::setFromValue,
+                        onValueChange = actions::setFromValue,
                         label = stringResource(R.string.rule_edit_value),
-                        isError = state.issuesFor(DraftField.FROM).isNotEmpty(),
+                        supporting = error,
+                        isError = error != null,
                     )
-                    Issues(state.issuesFor(DraftField.FROM))
                 }
             }
         }
-    }
-    item(key = "when-sim") {
-        NjCard(Modifier.toolCard().njEnter(4)) {
-            FieldLabel(stringResource(R.string.rule_edit_sim))
-            val options =
-                listOf(
-                    NjOption<Int?>(null, stringResource(R.string.rule_edit_sim_any)),
-                    NjOption<Int?>(0, stringResource(R.string.rule_edit_sim_slot, 1)),
-                    NjOption<Int?>(1, stringResource(R.string.rule_edit_sim_slot, 2)),
+    rows +=
+        EditorRow("when-sim") {
+            EditorRowBody {
+                EditorFieldLabel(stringResource(R.string.rule_edit_sim))
+                NjSegmented(
+                    options =
+                        listOf(
+                            NjOption<Int?>(null, stringResource(R.string.rule_edit_sim_any)),
+                            NjOption<Int?>(0, stringResource(R.string.rule_edit_sim_slot, 1)),
+                            NjOption<Int?>(1, stringResource(R.string.rule_edit_sim_slot, 2)),
+                        ),
+                    selected = draft.slot,
+                    onSelect = actions::setSlot,
                 )
-            NjSegmented(
-                options = options,
-                selected = draft.slot,
-                onSelect = viewModel::setSlot,
-                modifier = Modifier.padding(top = NjSpacing.s),
-            )
+            }
         }
-    }
     draft.subtypes?.let { subtypes ->
-        item(key = "when-subtypes") {
-            NjCard(Modifier.toolCard().njEnter(5)) {
-                FieldLabel(stringResource(R.string.rules_subtypes_title), stringResource(R.string.rules_subtypes_hint))
-                FlowRow(
-                    modifier = Modifier.padding(top = NjSpacing.s),
-                    horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-                ) {
+        rows +=
+            EditorRow("when-subtypes") {
+                EditorRowBody {
+                    EditorFieldLabel(stringResource(R.string.rules_subtypes_title), stringResource(R.string.rules_subtypes_hint))
                     // Read-only. The chips show the condition; only a preset writes it.
-                    subtypes.forEach { code ->
-                        FilterChip(
-                            selected = true,
-                            onClick = {},
-                            enabled = false,
-                            label = { Text(subtypeLabel(draft.classes, code)) },
-                            shape = NjShape.chip,
-                        )
-                    }
+                    EditorChips(
+                        options = subtypes.map { NjOption(it, editorSubtypeLabel(draft.classes, it)) },
+                        selected = subtypes,
+                        onToggle = {},
+                        enabled = false,
+                    )
                 }
             }
-        }
     }
-    item(key = "when-conditions") {
-        NjCard(Modifier.toolCard().njEnter(5)) {
-            FieldLabel(stringResource(R.string.rule_edit_conditions), stringResource(R.string.rule_edit_add_condition))
-            val addable = addableConditions(draft)
-            if (addable.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.padding(top = NjSpacing.s),
-                    horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-                ) {
-                    addable.forEach { (kind, label) ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { viewModel.addCondition(kind) },
-                            label = { Text(stringResource(R.string.rule_edit_add_condition_chip, stringResource(label))) },
-                            shape = NjShape.chip,
-                        )
-                    }
-                }
-            }
-            ConditionEditors(state = state, viewModel = viewModel)
-        }
-    }
-
-    ruleOutcomeItems(state, viewModel, display)
+    return rows
 }
 
-/** The Then, Name and status, and Test steps of the form. */
-private fun LazyListScope.ruleOutcomeItems(
+/** The added conditions that hold a typed value: port range, content type, SMSC and text. */
+private fun valueConditionRows(
     state: RuleEditorUiState,
-    viewModel: RuleEditorViewModel,
-    display: NumberDisplay,
-) {
+    actions: RuleEditorActions,
+): List<EditorRow> {
     val draft = state.draft
-
-    // ---- Then
-    item(key = "then-header") { ToolSection(stringResource(R.string.rule_edit_then), Modifier.njEnter(6)) }
-    item(key = "then-actions") {
-        Column(Modifier.toolCard().njEnter(7), verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-            if (state.allowedActions.isEmpty()) {
-                NjCard { NjCaption(stringResource(R.string.rule_edit_no_action)) }
-            } else {
-                NjGroup {
-                    state.allowedActions.forEachIndexed { index, verdict ->
-                        if (index > 0) NjRowDivider()
-                        NjChoiceRow(
-                            title = stringResource(verdictLabelRes(verdict)),
-                            supporting = stringResource(verdictDescriptionRes(verdict)),
-                            selected = draft.action == verdict,
-                            onSelect = { viewModel.setAction(verdict) },
+    val rows = ArrayList<EditorRow>(4)
+    draft.port()?.let { condition ->
+        rows +=
+            EditorRow("cond-port") {
+                EditorRowBody {
+                    EditorConditionHeader(stringResource(R.string.rule_edit_cond_port_range)) { actions.removeCondition(condition) }
+                    val issues = state.issuesFor(DraftField.PORT)
+                    Row(horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
+                        NjTextField(
+                            value = condition.from,
+                            onValueChange = { actions.updateCondition(condition.copy(from = it)) },
+                            label = stringResource(R.string.rule_edit_cond_port),
+                            isError = issues.isNotEmpty(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        NjTextField(
+                            value = condition.to,
+                            onValueChange = { actions.updateCondition(condition.copy(to = it)) },
+                            label = stringResource(R.string.rule_edit_cond_port_to),
+                            isError = issues.isNotEmpty(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
                         )
                     }
+                    EditorIssueLines(issues)
                 }
             }
-            Issues(state.issuesFor(DraftField.ACTION), onWhy = viewModel::explainG05)
-            Issues(state.issuesFor(DraftField.DOCUMENT))
-        }
     }
-
-    // ---- Name and status
-    item(key = "name-header") { ToolSection(stringResource(R.string.rule_edit_step_name), Modifier.njEnter(7)) }
-    item(key = "name-card") {
-        NjCard(Modifier.toolCard().njEnter(7), padding = 0.dp) {
-            Column(Modifier.padding(NjSpacing.m)) {
-                NjTextField(
-                    value = draft.name,
-                    onValueChange = viewModel::setName,
-                    label = stringResource(R.string.rule_edit_name),
+    draft.contentType()?.let { condition ->
+        rows +=
+            EditorRow("cond-content-type") {
+                MatchConditionBody(
+                    title = stringResource(R.string.rule_edit_cond_content_type),
+                    op = condition.op,
+                    value = condition.value,
+                    issues = state.issuesFor(DraftField.CONTENT_TYPE),
+                    onOp = { actions.updateCondition(condition.copy(op = it)) },
+                    onValue = { actions.updateCondition(condition.copy(value = it)) },
+                    onRemove = { actions.removeCondition(condition) },
                 )
             }
-            NjRowDivider()
-            NjSwitchRow(
-                title = stringResource(R.string.rule_edit_enabled),
-                checked = draft.enabled,
-                onCheckedChange = viewModel::setEnabled,
-            )
-        }
     }
-
-    // ---- Test
-    item(key = "test-header") { ToolSection(stringResource(R.string.rule_edit_preview), Modifier.njEnter(7)) }
-    item(key = "test-card") {
-        NjCard(Modifier.toolCard().njEnter(7)) {
-            state.history?.let { HistoryLine(it) }
-            NjCaption(stringResource(R.string.rule_edit_preview_hint))
-            Column(
-                modifier = Modifier.padding(top = NjSpacing.s),
-                verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
-            ) {
-                NjTextField(
-                    value = state.previewHex,
-                    onValueChange = viewModel::setPreviewHex,
-                    label = stringResource(R.string.rule_edit_preview_label),
-                    singleLine = false,
+    draft.smsc()?.let { condition ->
+        rows +=
+            EditorRow("cond-smsc") {
+                MatchConditionBody(
+                    title = stringResource(R.string.rule_edit_cond_smsc),
+                    op = condition.op,
+                    value = condition.value,
+                    issues = state.issuesFor(DraftField.SMSC),
+                    onOp = { actions.updateCondition(condition.copy(op = it)) },
+                    onValue = { actions.updateCondition(condition.copy(value = it)) },
+                    onRemove = { actions.removeCondition(condition) },
                 )
-                PduPreviewResult(state.preview, display)
+            }
+    }
+    draft.text()?.let { condition ->
+        rows +=
+            EditorRow("cond-text") {
+                EditorRowBody {
+                    EditorConditionHeader(stringResource(R.string.rule_edit_cond_text)) { actions.removeCondition(condition) }
+                    val error = editorIssueText(state.issuesFor(DraftField.TEXT))
+                    NjTextField(
+                        value = condition.value,
+                        onValueChange = { actions.updateCondition(condition.copy(value = it)) },
+                        label = stringResource(R.string.rule_edit_value),
+                        supporting = error,
+                        isError = error != null,
+                    )
+                }
+            }
+    }
+    return rows
+}
+
+/** The roaming condition (a choice, no typed value) and the last row of the group, which adds a condition. */
+private fun choiceConditionRows(
+    state: RuleEditorUiState,
+    actions: RuleEditorActions,
+): List<EditorRow> {
+    val draft = state.draft
+    val rows = ArrayList<EditorRow>(2)
+    draft.roaming()?.let { condition ->
+        rows +=
+            EditorRow("cond-roaming") {
+                EditorRowBody {
+                    EditorConditionHeader(stringResource(R.string.rule_edit_cond_roaming)) { actions.removeCondition(condition) }
+                    NjSegmented(
+                        options =
+                            listOf(
+                                NjOption<Boolean?>(null, stringResource(R.string.rule_edit_roaming_any)),
+                                NjOption<Boolean?>(true, stringResource(R.string.rule_edit_roaming_only)),
+                                NjOption<Boolean?>(false, stringResource(R.string.rule_edit_roaming_not)),
+                            ),
+                        selected = condition.roaming,
+                        onSelect = { actions.updateCondition(condition.copy(roaming = it)) },
+                    )
+                }
+            }
+    }
+    rows +=
+        EditorRow("cond-add") {
+            EditorRowBody {
+                EditorFieldLabel(stringResource(R.string.rule_edit_more_conditions), stringResource(R.string.rule_edit_add_condition))
+                val addable = addableConditions(draft)
+                if (addable.isEmpty()) {
+                    NjCaption(stringResource(R.string.rule_edit_all_conditions_added))
+                } else {
+                    EditorChips(
+                        options =
+                            addable.map { (kind, label) ->
+                                NjOption(kind, stringResource(R.string.rule_edit_add_condition_chip, stringResource(label)))
+                            },
+                        selected = emptySet(),
+                        onToggle = actions::addCondition,
+                    )
+                }
             }
         }
+    return rows
+}
+
+/** An added condition with an operator and a value (content type, SMSC): head, operator chips, field and its problem. */
+@Composable
+private fun MatchConditionBody(
+    title: String,
+    op: StringMatch.Op,
+    value: String,
+    issues: List<DraftIssue>,
+    onOp: (StringMatch.Op) -> Unit,
+    onValue: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
+    EditorRowBody {
+        EditorConditionHeader(title, onRemove)
+        EditorOpChips(op, onOp)
+        val error = editorIssueText(issues)
+        NjTextField(
+            value = value,
+            onValueChange = onValue,
+            label = stringResource(R.string.rule_edit_value),
+            supporting = error,
+            isError = error != null,
+        )
     }
 }
 
@@ -414,388 +556,268 @@ private fun addableConditions(draft: RuleDraft): List<Pair<ConditionKind, Int>> 
         if (draft.text() == null) add(ConditionKind.TEXT to R.string.rule_edit_cond_text)
     }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ConditionEditors(
+// ------------------------------------------------------------------ action, name, preview
+
+/**
+ * The Action section: the actions that the selected types allow, as one grouped list of choices. The problems of the
+ * action and of the rules file are under the list.
+ */
+private fun LazyListScope.actionItems(
     state: RuleEditorUiState,
-    viewModel: RuleEditorViewModel,
+    actions: RuleEditorActions,
 ) {
     val draft = state.draft
-
-    draft.port()?.let { condition ->
-        ConditionBox(
-            title = stringResource(R.string.rule_edit_cond_port_range),
-            onRemove = { viewModel.removeCondition(condition) },
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-                NjTextField(
-                    value = condition.from,
-                    onValueChange = { viewModel.updateCondition(condition.copy(from = it)) },
-                    label = stringResource(R.string.rule_edit_cond_port),
-                    isError = state.issuesFor(DraftField.PORT).isNotEmpty(),
-                    modifier = Modifier.weight(1f),
-                )
-                NjTextField(
-                    value = condition.to,
-                    onValueChange = { viewModel.updateCondition(condition.copy(to = it)) },
-                    label = stringResource(R.string.rule_edit_cond_port_to),
-                    isError = state.issuesFor(DraftField.PORT).isNotEmpty(),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Issues(state.issuesFor(DraftField.PORT))
-        }
+    item(key = "action-header", contentType = "header") {
+        ToolSection(stringResource(R.string.rule_edit_section_action), Modifier.njEnter(6))
     }
-
-    draft.contentType()?.let { condition ->
-        ConditionBox(
-            title = stringResource(R.string.rule_edit_cond_content_type),
-            onRemove = { viewModel.removeCondition(condition) },
-        ) {
-            OpRow(condition.op) { viewModel.updateCondition(condition.copy(op = it)) }
-            NjTextField(
-                value = condition.value,
-                onValueChange = { viewModel.updateCondition(condition.copy(value = it)) },
-                label = stringResource(R.string.rule_edit_value),
-                isError = state.issuesFor(DraftField.CONTENT_TYPE).isNotEmpty(),
+    val rows =
+        if (state.allowedActions.isEmpty()) {
+            // No type gives no action. A selection with no action says what to add.
+            val text = if (draft.classes.isEmpty()) R.string.rule_edit_error_classes else R.string.rule_edit_no_action
+            listOf(
+                EditorRow("action-none") {
+                    EditorRowBody { EditorStatusLine(stringResource(text), NjIcons.Info) }
+                },
             )
-            Issues(state.issuesFor(DraftField.CONTENT_TYPE))
-        }
-    }
-
-    draft.smsc()?.let { condition ->
-        ConditionBox(
-            title = stringResource(R.string.rule_edit_cond_smsc),
-            onRemove = { viewModel.removeCondition(condition) },
-        ) {
-            OpRow(condition.op) { viewModel.updateCondition(condition.copy(op = it)) }
-            NjTextField(
-                value = condition.value,
-                onValueChange = { viewModel.updateCondition(condition.copy(value = it)) },
-                label = stringResource(R.string.rule_edit_value),
-                isError = state.issuesFor(DraftField.SMSC).isNotEmpty(),
-            )
-            Issues(state.issuesFor(DraftField.SMSC))
-        }
-    }
-
-    draft.roaming()?.let { condition ->
-        ConditionBox(
-            title = stringResource(R.string.rule_edit_cond_roaming),
-            onRemove = { viewModel.removeCondition(condition) },
-        ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-                listOf(
-                    null to R.string.rule_edit_roaming_any,
-                    true to R.string.rule_edit_roaming_only,
-                    false to R.string.rule_edit_roaming_not,
-                ).forEach { (value, label) ->
-                    FilterChip(
-                        selected = condition.roaming == value,
-                        onClick = { viewModel.updateCondition(condition.copy(roaming = value)) },
-                        label = { Text(stringResource(label)) },
-                        shape = NjShape.chip,
+        } else {
+            state.allowedActions.map { verdict ->
+                EditorRow("action-" + verdict.name) {
+                    NjChoiceRow(
+                        title = stringResource(verdictLabelRes(verdict)),
+                        supporting = stringResource(verdictDescriptionRes(verdict)),
+                        selected = draft.action == verdict,
+                        onSelect = { actions.setAction(verdict) },
                     )
                 }
             }
         }
-    }
-
-    draft.text()?.let { condition ->
-        ConditionBox(
-            title = stringResource(R.string.rule_edit_cond_text),
-            onRemove = { viewModel.removeCondition(condition) },
-        ) {
-            NjTextField(
-                value = condition.value,
-                onValueChange = { viewModel.updateCondition(condition.copy(value = it)) },
-                label = stringResource(R.string.rule_edit_value),
-                isError = state.issuesFor(DraftField.TEXT).isNotEmpty(),
-            )
-            Issues(state.issuesFor(DraftField.TEXT))
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun OpRow(
-    selected: StringMatch.Op,
-    onChange: (StringMatch.Op) -> Unit,
-) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-        // All four operators, as on the From row: a stored rule can carry any of them.
-        StringMatch.Op.entries.forEach { op ->
-            FilterChip(
-                selected = selected == op,
-                onClick = { onChange(op) },
-                label = { Text(stringResource(matchOpLabelRes(op))) },
-                shape = NjShape.chip,
+    editorGroup(rows, enter = 7)
+    val issues = state.issuesFor(DraftField.ACTION) + state.issuesFor(DraftField.DOCUMENT)
+    if (issues.isNotEmpty()) {
+        item(key = "action-issues", contentType = "issues") {
+            EditorIssueLines(
+                issues = issues,
+                modifier = Modifier.toolCard().padding(horizontal = NjSpacing.xs),
+                onWhy = actions::explainBlockLimit,
             )
         }
     }
 }
 
-/** An inset box (`s2`) for one added condition: title, Delete and the condition's fields. */
-@Composable
-private fun ConditionBox(
-    title: String,
-    onRemove: () -> Unit,
-    content: @Composable () -> Unit,
+/** The Name and status section: the name field and the on/off switch, as one grouped list. */
+private fun LazyListScope.nameItems(
+    state: RuleEditorUiState,
+    actions: RuleEditorActions,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .padding(top = NjSpacing.m)
-                .fillMaxWidth()
-                .background(NjTheme.roles.s2, NjShape.field)
-                .padding(start = NjSpacing.m, end = NjSpacing.xs, top = NjSpacing.xs, bottom = NjSpacing.m),
-        verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val draft = state.draft
+    item(key = "name-header", contentType = "header") {
+        ToolSection(stringResource(R.string.rule_edit_step_name), Modifier.njEnter(8))
+    }
+    editorGroup(
+        listOf(
+            EditorRow("name-field") {
+                EditorRowBody {
+                    NjTextField(
+                        value = draft.name,
+                        onValueChange = actions::setName,
+                        label = stringResource(R.string.rule_edit_name),
+                    )
+                }
+            },
+            EditorRow("name-enabled") {
+                NjSwitchRow(
+                    title = stringResource(R.string.rule_edit_enabled),
+                    checked = draft.enabled,
+                    onCheckedChange = actions::setEnabled,
+                )
+            },
+        ),
+        enter = 8,
+    )
+}
+
+/** How many of the latest matches the Preview section lists under the count. */
+private const val SHOWN_MATCHES = 3
+
+/**
+ * The Preview section: what the draft matches in the recorded messages (the count, its limit and the latest matches),
+ * and the test of one pasted PDU.
+ */
+private fun LazyListScope.previewItems(
+    state: RuleEditorUiState,
+    display: NumberDisplay,
+    actions: RuleEditorActions,
+) {
+    item(key = "preview-header", contentType = "header") {
+        ToolSection(stringResource(R.string.rule_edit_preview), Modifier.njEnter(8))
+    }
+    item(key = "preview-history", contentType = "card") {
+        EditorHistory(state, Modifier.toolCard().njEnter(8))
+    }
+    // The matches are of the last run. They are shown only while that run still describes a draft that can be saved.
+    val matches =
+        if (state.canPreviewHistory && !state.historyFailed) {
+            state.history
+                ?.matches
+                .orEmpty()
+                .take(SHOWN_MATCHES)
+        } else {
+            emptyList()
+        }
+    if (matches.isNotEmpty()) {
+        item(key = "preview-latest", contentType = "label") {
             Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                color = NjTheme.roles.tx,
-                modifier = Modifier.weight(1f),
-            )
-            val removeDescription = stringResource(R.string.rule_edit_remove_condition, title)
-            NjTextButton(
-                text = stringResource(R.string.action_delete),
-                onClick = onRemove,
-                destructive = true,
-                modifier = Modifier.semantics { contentDescription = removeDescription },
+                stringResource(R.string.rule_edit_history_latest),
+                style = NjType.section,
+                color = NjTheme.roles.mu,
+                modifier = Modifier.toolCard().padding(horizontal = NjSpacing.xs),
             )
         }
-        Column(
-            modifier = Modifier.padding(end = NjSpacing.m),
-            verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
-        ) { content() }
-    }
-}
-
-@Composable
-private fun FieldLabel(
-    title: String,
-    hint: String? = null,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = NjTheme.roles.tx)
-        if (hint != null) NjCaption(hint)
-    }
-}
-
-@Composable
-private fun Issues(
-    issues: List<DraftIssue>,
-    onWhy: (() -> Unit)? = null,
-) {
-    issues.distinctBy { it.code to it.field }.forEach { issue ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = issueMessage(issue),
-                style = MaterialTheme.typography.bodySmall,
-                color = NjTheme.roles.hi,
-                modifier = Modifier.weight(1f).padding(top = NjSpacing.xs),
-            )
-            if (issue.code == DraftIssueCode.BLOCKS_ALL_NORMAL && onWhy != null) {
-                NjTextButton(text = stringResource(R.string.rule_edit_why), onClick = onWhy)
-            }
-        }
-    }
-}
-
-@Composable
-private fun issueMessage(issue: DraftIssue): String =
-    when (issue.code) {
-        // EMPTY_VALUE also covers a sender or SMSC that is empty after normalisation ("+", "00").
-        DraftIssueCode.EMPTY_VALUE -> stringResource(R.string.rule_edit_error_empty)
-
-        DraftIssueCode.REGEX_INVALID -> stringResource(R.string.rule_edit_error_regex, issue.detail)
-
-        DraftIssueCode.REGEX_TOO_LONG -> stringResource(R.string.rule_edit_error_regex_long)
-
-        DraftIssueCode.PORT_INVALID -> stringResource(R.string.rule_edit_error_port)
-
-        DraftIssueCode.ACTION_NOT_ALLOWED -> stringResource(R.string.rule_edit_error_action)
-
-        DraftIssueCode.BLOCKS_ALL_NORMAL -> stringResource(R.string.rule_edit_error_g05)
-
-        DraftIssueCode.TOO_LARGE -> stringResource(R.string.rule_edit_error_too_large)
-
-        DraftIssueCode.CLASSES_REQUIRED -> stringResource(R.string.rule_edit_error_classes)
-
-        DraftIssueCode.INVALID_VALUE -> stringResource(R.string.rule_edit_error_invalid_value)
-    }
-
-/** "Would have matched n messages in the last 30 days", and how many of them a clamp changes. */
-@Composable
-private fun HistoryLine(history: PreviewResult) {
-    Column(
-        modifier = Modifier.padding(bottom = NjSpacing.s),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            pluralStringResource(R.plurals.rule_edit_history, history.count, history.count, history.windowDays),
-            style = MaterialTheme.typography.bodyMedium,
-            color = NjTheme.roles.tx,
+        editorGroup(
+            matches.map { match -> EditorRow("match-" + match.messageId) { EditorHistoryRow(match, display) } },
+            enter = 8,
         )
-        if (history.clamped > 0) {
-            NjCaption(pluralStringResource(R.plurals.rule_edit_history_clamped, history.clamped, history.clamped))
-        }
     }
-}
-
-@Composable
-private fun PduPreviewResult(
-    preview: RulePreview,
-    display: NumberDisplay,
-) {
-    val roles = NjTheme.roles
-    when (preview) {
-        RulePreview.Empty -> {
-            Unit
-        }
-
-        is RulePreview.Invalid -> {
-            Text(
-                text = stringResource(R.string.rule_edit_preview_error, stringResource(invalidReasonRes(preview.reason))),
-                style = MaterialTheme.typography.bodySmall,
-                color = roles.hi,
-            )
-        }
-
-        is RulePreview.Decoded -> {
+    item(key = "preview-pdu", contentType = "card") {
+        NjCard(Modifier.toolCard().njEnter(8)) {
+            Text(stringResource(R.string.rule_edit_test_title), style = NjType.section, color = NjTheme.roles.mu)
+            NjCaption(stringResource(R.string.rule_edit_preview_hint), Modifier.padding(top = NjSpacing.xs))
             Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(roles.s2, NjShape.field)
-                        .padding(NjSpacing.m),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(top = NjSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
             ) {
-                preview.originator?.let {
-                    Text(
-                        stringResource(R.string.rule_edit_preview_sender, formatNumber(it, display).orEmpty()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = roles.tx,
-                    )
-                }
-                preview.smsc?.let {
-                    Text(
-                        stringResource(R.string.rule_edit_preview_smsc, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = roles.tx,
-                    )
-                }
-                preview.matchedClass?.let {
-                    Text(
-                        stringResource(R.string.rule_edit_preview_type, stringResource(classLabelRes(it))),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = roles.tx,
-                    )
-                }
-                preview.destinationPort?.let {
-                    Text(
-                        stringResource(R.string.rule_edit_preview_port, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = roles.tx,
-                    )
-                }
-                Text(
-                    text =
-                        stringResource(
-                            if (preview.matched) R.string.rule_edit_preview_match else R.string.rule_edit_preview_no_match,
-                        ),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (preview.matched) roles.acc else roles.mu,
-                    modifier = Modifier.padding(top = NjSpacing.xs),
+                val error = editorPduError(state.preview)
+                NjTextField(
+                    value = state.previewHex,
+                    onValueChange = actions::setPreviewHex,
+                    label = stringResource(R.string.rule_edit_preview_label),
+                    singleLine = false,
+                    supporting = error,
+                    isError = error != null,
                 )
-                preview.action?.let { action ->
-                    Text(
-                        stringResource(R.string.rule_edit_preview_outcome, stringResource(verdictLabelRes(action))),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = roles.tx,
-                    )
-                }
-                if (preview.clamped) {
-                    NjCaption(stringResource(R.string.rule_edit_preview_clamped))
-                }
+                EditorPduResult(state.preview, display)
             }
         }
     }
 }
-
-/** The name the editor offers while the user has not typed one. The sender follows the mask setting. */
-@Composable
-private fun suggestedName(
-    draft: RuleDraft,
-    display: NumberDisplay,
-): String {
-    val labels = draft.classes.sortedBy { it.ordinal }.map { stringResource(classLabelRes(it)) }
-    if (labels.isEmpty()) return ""
-    val from = formatNumber(draft.fromValue.trim(), display).orEmpty()
-    if (from.isNotEmpty()) return stringResource(R.string.rule_edit_name_suggestion, labels.first(), from)
-    return joinWith(labels, R.string.rule_edit_name_join)
-}
-
-/** The title of a subtype [code] of one of [classes]; the code itself when no row names it. */
-@Composable
-private fun subtypeLabel(
-    classes: Set<ClassId>,
-    code: String,
-): String {
-    val profile = classes.firstNotNullOfOrNull { ClassRegistry.subtype(it, code) } ?: return code
-    return LocalStrings.current.get(profile.titleKey)
-}
-
-private fun invalidReasonRes(reason: RulePreview.InvalidReason): Int =
-    when (reason) {
-        RulePreview.InvalidReason.MALFORMED -> R.string.rule_edit_preview_malformed
-        RulePreview.InvalidReason.NO_FIELDS -> R.string.rule_edit_preview_no_fields
-    }
 
 // ------------------------------------------------------------------ previews
 
-/** The editor frame with the Type card, an issue and the Save bar. The full form needs the ViewModel. */
-@OptIn(ExperimentalLayoutApi::class)
+private const val SAMPLE_AT = 1_760_000_000_000
+private const val SAMPLE_SCANNED = 42
+
+/**
+ * Fixed states of the rule editor, for previews and screenshot tests. All values are synthetic: a short code as the
+ * sender, never a phone number, and no message text. The issues and the allowed actions come from the same checks as on
+ * the running screen.
+ */
+internal object RuleEditorSamples {
+    private val stored =
+        RuleDraft(
+            id = 5,
+            name = "Settings push from 12345",
+            nameTouched = true,
+            classes = setOf(ClassId.WAP_CP),
+            fromEnabled = true,
+            fromValue = "12345",
+            action = Verdict.QUARANTINE,
+        )
+
+    private val matches = listOf(31L, 27L, 12L).map { id -> PreviewMatch(id, ClassId.WAP_CP, SAMPLE_AT, "12345", Verdict.QUARANTINE) }
+
+    private fun form(
+        draft: RuleDraft,
+        history: PreviewResult? = null,
+    ): RuleEditorUiState =
+        RuleEditorUiState(
+            loading = false,
+            draft = draft,
+            initial = draft,
+            issues = validateDraft(draft),
+            allowedActions = allowedRuleActions(draft),
+            history = history,
+        )
+
+    private fun result(found: List<PreviewMatch>): PreviewResult =
+        PreviewResult(windowDays = PreviewMatcher.WINDOW_DAYS, scanned = SAMPLE_SCANNED, matches = found, elapsedMs = 4)
+
+    /** A new rule: no type yet, so Save is off and says why. */
+    val newRule: RuleEditorUiState get() = form(RuleDraft())
+
+    /** A stored rule; the first run over the recorded messages is on its way. */
+    val editing: RuleEditorUiState get() = form(stored).copy(historyPending = true)
+
+    /** An empty sender, a port out of range and an action that the type does not allow. */
+    val validationErrors: RuleEditorUiState
+        get() =
+            form(
+                RuleDraft(
+                    name = "Normal message",
+                    nameTouched = true,
+                    classes = setOf(ClassId.NORMAL),
+                    fromEnabled = true,
+                    conditions = listOf(DraftCondition.Port(from = "70000")),
+                    action = Verdict.BLOCK,
+                ),
+            )
+
+    /** The stored rule matches three of the recorded messages. */
+    val previewMatches: RuleEditorUiState get() = form(stored, result(matches))
+
+    /** The stored rule matches none of the recorded messages. */
+    val previewNone: RuleEditorUiState get() = form(stored, result(emptyList()))
+
+    /** The rule of the route is not in the store. */
+    val notFound: RuleEditorUiState = RuleEditorUiState(loading = false, notFound = true)
+
+    val loading: RuleEditorUiState = RuleEditorUiState(loading = true)
+}
+
+/** Actions that do nothing, for the previews. */
+private object NoEditorActions : RuleEditorActions
+
 @Composable
-private fun PreviewRuleEditor() {
-    ToolScreen(
-        title = stringResource(R.string.rule_edit_title_new),
-        onBack = {},
-        bottomBar = { SaveBar(canSave = false, hasIssues = true, onSave = {}) },
-    ) {
-        item(key = "when-header") { ToolSection(stringResource(R.string.rule_edit_when)) }
-        item(key = "when-type") {
-            NjCard(Modifier.toolCard()) {
-                FieldLabel(stringResource(R.string.rule_edit_type), stringResource(R.string.rule_edit_type_hint))
-                FlowRow(
-                    modifier = Modifier.padding(top = NjSpacing.s),
-                    horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-                ) {
-                    FilterChip(true, {}, label = { Text(stringResource(classLabelRes(ClassId.WAP_CP))) }, shape = NjShape.chip)
-                    FilterChip(false, {}, label = { Text(stringResource(classLabelRes(ClassId.DATA_PORT))) }, shape = NjShape.chip)
-                }
-                Issues(listOf(DraftIssue(code = DraftIssueCode.CLASSES_REQUIRED, field = DraftField.CLASSES)))
-            }
-        }
-        item(key = "test-card") {
-            NjCard(Modifier.toolCard()) {
-                PduPreviewResult(RulePreview.Invalid(RulePreview.InvalidReason.MALFORMED), NumberDisplay.PLAIN)
-            }
-        }
-    }
+private fun PreviewRuleEditor(state: RuleEditorUiState) {
+    RuleEditorContent(
+        state = state,
+        display = NumberDisplay.PLAIN,
+        snackbar = remember { SnackbarHostState() },
+        actions = NoEditorActions,
+    )
 }
 
 @Preview(name = "Rule editor dark", widthDp = 400, heightDp = 700)
 @Composable
 private fun RuleEditorDarkPreview() {
-    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewRuleEditor() }
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewRuleEditor(RuleEditorSamples.validationErrors) }
 }
 
 @Preview(name = "Rule editor light", widthDp = 400, heightDp = 700)
 @Composable
 private fun RuleEditorLightPreview() {
-    PreviewTheme(themeMode = ThemeMode.LIGHT) { PreviewRuleEditor() }
+    PreviewTheme(themeMode = ThemeMode.LIGHT) { PreviewRuleEditor(RuleEditorSamples.validationErrors) }
+}
+
+@Preview(name = "Rule editor new dark", widthDp = 400, heightDp = 700)
+@Composable
+private fun RuleEditorNewDarkPreview() {
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewRuleEditor(RuleEditorSamples.newRule) }
+}
+
+@Preview(name = "Rule editor matches dark", widthDp = 400, heightDp = 1400)
+@Composable
+private fun RuleEditorMatchesDarkPreview() {
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewRuleEditor(RuleEditorSamples.previewMatches) }
+}
+
+@Preview(name = "Rule editor no match dark", widthDp = 400, heightDp = 1400)
+@Composable
+private fun RuleEditorNoMatchDarkPreview() {
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewRuleEditor(RuleEditorSamples.previewNone) }
+}
+
+@Preview(name = "Rule editor not found dark", widthDp = 400, heightDp = 700)
+@Composable
+private fun RuleEditorNotFoundDarkPreview() {
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewRuleEditor(RuleEditorSamples.notFound) }
 }

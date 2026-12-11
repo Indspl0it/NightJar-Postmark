@@ -127,7 +127,10 @@ class MessagesRowLogicTest {
     @Test
     fun `the description of a row`() {
         val malformed = row(classId = ClassId.MALFORMED_SMS, title = "Malformed SMS: unknown message type", severity = Severity.HIGH)
-        assertEquals("Unknown message type. A damaged header like this can crash a phone.", rowDescription(malformed, strings))
+        assertEquals(
+            "Unknown message type. The cause can be a transmission fault or a message made to stop the phone service.",
+            rowDescription(malformed, strings),
+        )
         assertEquals(strings.get(TextKey.REASON_SILENT), rowDescription(row(), strings))
         assertNull(rowDescription(row(classId = ClassId.NORMAL, title = "Normal message", severity = Severity.HIGH), strings))
     }
@@ -136,17 +139,6 @@ class MessagesRowLogicTest {
     fun `line 2 names the SIM slot without the network`() {
         assertEquals("SIM 2", simSlotLine(row(), strings))
         assertEquals("Example Net · SIM 2", simLine(row(), strings))
-    }
-
-    @Test
-    fun `count line shows the filters and Clear only when filters are on`() {
-        assertNull(countLine(null, FilterSpec()))
-        val plain = countLine(10, FilterSpec())!!
-        assertEquals(CountLine(10, 0), plain)
-        assertFalse(plain.canClear)
-        val filtered = countLine(4, FilterSpec(starredOnly = true, search = "ab"))!!
-        assertEquals(2, filtered.filters)
-        assertTrue(filtered.canClear)
     }
 
     @Test

@@ -1,3 +1,6 @@
+// The file is named for the group of functions it holds; CustomRulesSamples is only a helper type of that group.
+@file:Suppress("MatchingDeclarationName")
+
 package dev.nightjar.app.feature.rules
 
 import androidx.compose.foundation.background
@@ -63,7 +66,6 @@ import dev.nightjar.app.ui.components.NjIcons
 import dev.nightjar.app.ui.components.NjPrimaryButton
 import dev.nightjar.app.ui.components.NjRowDivider
 import dev.nightjar.app.ui.components.NjTonalButton
-import dev.nightjar.app.ui.components.badgeContainer
 import dev.nightjar.app.ui.components.njEnter
 import dev.nightjar.app.ui.nav.NavActions
 import dev.nightjar.app.ui.nav.Route
@@ -131,14 +133,14 @@ fun CustomRulesScreen(actions: NavActions) {
     )
 }
 
-/** The space after the last rule, so the floating "New rule" button does not cover it. */
+/** The space after the last rule, so the floating "Add a rule" button does not cover it. */
 private val NewRuleClearance = 88.dp
 
 /** The stagger index of the first user rule: after the title, the preset group and the section titles. */
 private const val FIRST_RULE_INDEX = 4
 
 @Composable
-private fun CustomRulesContent(
+internal fun CustomRulesContent(
     state: CustomRulesUiState,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
@@ -163,7 +165,7 @@ private fun CustomRulesContent(
             // The button hides while a snackbar shows, so it never covers the Undo action of the snackbar.
             if (snackbar.currentSnackbarData == null) {
                 NjPrimaryButton(
-                    text = stringResource(R.string.firewall_new_rule),
+                    text = stringResource(R.string.rules_add_rule),
                     onClick = onNewRule,
                     modifier =
                         Modifier
@@ -182,9 +184,9 @@ private fun CustomRulesContent(
                 item(key = "empty") {
                     NjEmptyState(
                         title = stringResource(R.string.rules_empty_title),
-                        body = stringResource(R.string.rules_empty_body),
+                        body = stringResource(R.string.rules_empty_presets_note),
                         icon = NjIcons.Tune,
-                        action = { NjTonalButton(text = stringResource(R.string.firewall_new_rule), onClick = onNewRule) },
+                        action = { NjTonalButton(text = stringResource(R.string.rules_add_rule), onClick = onNewRule) },
                         modifier = Modifier.njEnter(1),
                     )
                 }
@@ -222,6 +224,12 @@ private fun CustomRulesContent(
                         stringResource(R.string.firewall_custom_rules, state.userRules.size),
                         Modifier.njEnter(3),
                     )
+                }
+
+                if (state.userRules.size > 1) {
+                    item(key = "user-order-note") {
+                        NjCaption(stringResource(R.string.rules_order_note), Modifier.toolCard().njEnter(3))
+                    }
                 }
 
                 itemsIndexed(state.userRules, key = { _, row -> row.id }) { position, row ->
@@ -315,16 +323,16 @@ private fun SwipeToDelete(
                 Modifier
                     .fillMaxSize()
                     .clip(NjShape.card)
-                    .background(badgeContainer(roles, roles.hi))
+                    .background(roles.s3)
                     .padding(horizontal = NjSpacing.l),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(NjIcons.Close, contentDescription = null, tint = roles.hi, modifier = Modifier.size(20.dp))
+                Icon(NjIcons.Close, contentDescription = null, tint = roles.tx, modifier = Modifier.size(20.dp))
                 Text(
                     text = stringResource(R.string.action_delete),
                     style = MaterialTheme.typography.titleSmall,
-                    color = roles.hi,
+                    color = roles.tx,
                     modifier = Modifier.padding(start = NjSpacing.s),
                 )
             }
@@ -372,7 +380,7 @@ private fun RuleRow(
                 color = roles.tx,
             )
             Text(
-                text = conditionSummary(row.conditions, display),
+                text = stringResource(ruleSentenceRes(row.action), conditionSummary(row.conditions, display)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = roles.mu,
             )
@@ -407,16 +415,26 @@ private fun RuleRow(
     }
 }
 
-/** The colour of a rule action: Allow = `ok`, Notify = `acc`, Hold = `amb`, Block = `hi` (redesign 7.1). */
+/**
+ * The colour of a rule action badge. An action is a setting, not a severity, so no action uses amber or red: the
+ * word names the action, and the weight of the tone separates "lets through" from "stops".
+ */
 internal fun verdictColor(
     roles: NjRoles,
     verdict: Verdict,
 ): Color =
     when (verdict) {
-        Verdict.ALLOW -> roles.ok
-        Verdict.NOTIFY -> roles.acc
-        Verdict.QUARANTINE -> roles.amb
-        Verdict.BLOCK -> roles.hi
+        Verdict.ALLOW, Verdict.NOTIFY -> roles.mu
+        Verdict.QUARANTINE, Verdict.BLOCK -> roles.tx
+    }
+
+/** The sentence that states what a rule does: the result first, then the messages it applies to. */
+internal fun ruleSentenceRes(verdict: Verdict): Int =
+    when (verdict) {
+        Verdict.ALLOW -> R.string.rules_sentence_allow
+        Verdict.NOTIFY -> R.string.rules_sentence_notify
+        Verdict.QUARANTINE -> R.string.rules_sentence_hold
+        Verdict.BLOCK -> R.string.rules_sentence_block
     }
 
 /**
@@ -479,6 +497,13 @@ internal fun joinWith(
 }
 
 // ------------------------------------------------------------------ previews
+
+/** Fixed states of the custom rules screen, for previews and screenshot tests. All values are synthetic. */
+internal object CustomRulesSamples {
+    val ready: CustomRulesUiState get() = PreviewRulesState
+    val empty: CustomRulesUiState = CustomRulesUiState(loading = false)
+    val loading: CustomRulesUiState = CustomRulesUiState(loading = true)
+}
 
 private val PreviewRulesState =
     CustomRulesUiState(

@@ -10,20 +10,20 @@
     <string name="nj_cmp_stat_cd">%1$s: %2$d</string>
     <string name="nj_cmp_week_bar_cd">%1$s: %2$d</string>
 
-    <string name="nj_cmp_action_allow">Allow</string>
-    <string name="nj_cmp_action_hold">Hold</string>
-    <string name="nj_cmp_action_block">Block</string>
+    <string name="nj_cmp_action_allow">@string/action_allow</string>
+    <string name="nj_cmp_action_hold">@string/action_quarantine</string>
+    <string name="nj_cmp_action_block">@string/action_block</string>
 
     <string name="nj_cmp_swipe_review">Mark as reviewed</string>
-    <string name="nj_cmp_swipe_block">Block</string>
+    <string name="nj_cmp_swipe_block">@string/action_block</string>
 
     <!-- Content description of the button that clears the search box. -->
     <string name="nj_cmp_search_clear">Clear search</string>
 
     <string name="nj_cmp_preview_hidden">Hidden</string>
     <string name="nj_cmp_preview_suspicious">Suspicious</string>
-    <string name="nj_cmp_preview_on_hold">On hold</string>
-    <string name="nj_cmp_preview_blocked">Blocked</string>
+    <string name="nj_cmp_preview_on_hold">@string/outcome_on_hold</string>
+    <string name="nj_cmp_preview_blocked">@string/outcome_blocked</string>
     <!-- Seven day names, separated by commas. The last one is the current day. -->
     <string name="nj_cmp_preview_days">Sat,Sun,Mon,Tue,Wed,Thu,Fri</string>
     <string name="nj_cmp_preview_chart_title">Hidden messages per day</string>

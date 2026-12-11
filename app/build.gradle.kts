@@ -108,6 +108,9 @@ android {
             njRobolectricRepo?.let { repo -> it.systemProperty("maven.repo.local", repo) }
             // Screenshots: the default run records one image per screen. `-Pnj.shots.all=true` records every state.
             it.systemProperty("nj.shots.all", providers.gradleProperty("nj.shots.all").getOrElse("false"))
+            // Robolectric with native graphics renders every screenshot variant in this JVM. The Gradle default of
+            // 512 MB runs out of heap part way through the screenshot classes.
+            it.maxHeapSize = "4g"
         }
     }
 

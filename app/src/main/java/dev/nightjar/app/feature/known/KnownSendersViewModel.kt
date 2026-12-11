@@ -64,7 +64,22 @@ data class KnownSendersUiState(
     val busy: Boolean = false,
     /** The trusted apps picker covers the screen. */
     val pickerOpen: Boolean = false,
+    /** The search text of the open tab. A tab change clears it. */
+    val query: String = "",
 )
+
+/**
+ * True when [query] is blank, or when one of [fields] contains it. Case does not matter, and spaces at the ends of
+ * [query] are ignored.
+ */
+internal fun matchesKnownQuery(
+    query: String,
+    vararg fields: String?,
+): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    return fields.any { it != null && it.contains(needle, ignoreCase = true) }
+}
 
 sealed interface KnownSendersEvent {
     data object Saved : KnownSendersEvent
@@ -108,6 +123,7 @@ class KnownSendersViewModel
             val validation: KnownValidation? = null,
             val busy: Boolean = false,
             val pickerOpen: Boolean = false,
+            val query: String = "",
         )
 
         private val overlay = MutableStateFlow(Overlay())
@@ -135,16 +151,25 @@ class KnownSendersViewModel
                     validation = ui.validation,
                     busy = ui.busy,
                     pickerOpen = ui.pickerOpen,
+                    query = ui.query,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), KnownSendersUiState())
 
+        /** Opens [tab]. Each tab has its own list, so the search text of the last tab does not stay. */
         fun selectTab(tab: KnownTab) {
-            overlay.update { it.copy(tab = tab) }
+            overlay.update { if (it.tab == tab) it else it.copy(tab = tab, query = "") }
+        }
+
+        /** Sets the search text of the open tab. */
+        fun setQuery(query: String) {
+            overlay.update { it.copy(query = query) }
         }
 
         /** Opens the trusted apps picker. A rotation keeps it open, because the state lives here. */
         fun openPicker() {
-            overlay.update { it.copy(pickerOpen = true, tab = KnownTab.APPS) }
+            overlay.update {
+                it.copy(pickerOpen = true, tab = KnownTab.APPS, query = if (it.tab == KnownTab.APPS) it.query else "")
+            }
         }
 
         /** Closes the trusted apps picker. [saved] is true when the picker wrote a change. The screen then tells the user. */

@@ -44,8 +44,8 @@ import dev.nightjar.app.ui.theme.NjTheme
 import dev.nightjar.app.ui.theme.PreviewTheme
 
 /**
- * The Allow / Hold / Block control. Three equal segments on an `s2` track. The selected segment has the colour of its
- * action (`ok`, `amb`, `hi`) as text and as a 16 percent fill, and a check, so colour is never the only cue. Each
+ * The Allow / Hold / Block control. Three equal segments on an `s2` track. The selected segment is a pill in the accent
+ * container with its text in the accent and a check, so colour is never the only cue. No action has a severity colour. Each
  * segment is 48 dp high. [enabled] turns the whole control on or off. A segment that [enabledActions] leaves out is
  * dimmed, shows a small lock and cannot be selected.
  */
@@ -66,7 +66,7 @@ fun NjActionSegmented(
             modifier
                 .fillMaxWidth()
                 .alpha(if (enabled) 1f else 0.5f)
-                .clip(NjShape.field)
+                .clip(NjShape.largeContainer)
                 .background(roles.s2)
                 .padding(4.dp)
                 .selectableGroup(),
@@ -77,16 +77,15 @@ fun NjActionSegmented(
         NjAction.entries.forEach { action ->
             val isSelected = action == selected
             val actionOn = action in enabledActions
-            val color = njActionColor(roles, action)
-            val content = if (isSelected) color else roles.mu
+            val content = if (isSelected) roles.acc else roles.mu
             Box(
                 modifier =
                     Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .alpha(if (actionOn) 1f else 0.4f)
-                        .clip(NjShape.chip)
-                        .background(if (isSelected) badgeContainer(roles, color) else Color.Transparent)
+                        .clip(NjShape.pill)
+                        .background(if (isSelected) roles.accContainer else Color.Transparent)
                         .selectable(
                             selected = isSelected,
                             enabled = enabled && actionOn,
@@ -104,7 +103,7 @@ fun NjActionSegmented(
                         Spacer(Modifier.width(NjSpacing.xs))
                     } else if (!actionOn) {
                         // A lock marks an action that NightJar cannot do for this type.
-                        Icon(NjIcons.Lock, contentDescription = null, tint = content, modifier = Modifier.size(12.dp))
+                        Icon(NjIcons.Lock, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(NjSpacing.xs))
                     }
                     Text(

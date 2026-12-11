@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.nightjar.app.BuildConfig
 import dev.nightjar.app.R
 import dev.nightjar.app.core.settings.Retention
+import dev.nightjar.app.core.settings.Settings
 import dev.nightjar.app.core.settings.ThemeMode
 import dev.nightjar.app.core.settings.UiMode
 import dev.nightjar.app.ui.components.LocalNjBottomInset
@@ -33,13 +34,11 @@ import dev.nightjar.app.ui.components.NjEmptyState
 import dev.nightjar.app.ui.components.NjGroup
 import dev.nightjar.app.ui.components.NjIcons
 import dev.nightjar.app.ui.components.NjLargeTitle
-import dev.nightjar.app.ui.components.NjListRow
-import dev.nightjar.app.ui.components.NjNavRow
+import dev.nightjar.app.ui.components.NjLineIcons
 import dev.nightjar.app.ui.components.NjOption
 import dev.nightjar.app.ui.components.NjRowDivider
 import dev.nightjar.app.ui.components.NjSearchField
 import dev.nightjar.app.ui.components.NjSectionHeader
-import dev.nightjar.app.ui.components.NjSwitchRow
 import dev.nightjar.app.ui.components.NjTopBarHeight
 import dev.nightjar.app.ui.components.currentNjMotion
 import dev.nightjar.app.ui.components.njEnter
@@ -100,8 +99,10 @@ internal fun SettingsFrame(
 }
 
 /**
- * The items of the Settings home: the search field, then one card for each [SettingsGroup]. When [query] has a word,
- * the cards hold the matching [results] instead, and a row from a sub-screen opens that sub-screen.
+ * The items of the Settings home: the search field, then one card for each [SettingsGroup] under its caption. A row
+ * is an icon, a label, the value at the end and a chevron or a switch. The Display group starts with the theme as a
+ * three-way choice. When [query] has a word, the cards hold the matching [results] instead, and a row from a
+ * sub-screen opens that sub-screen.
  */
 internal fun LazyListScope.settingsHomeItems(
     query: String,
@@ -124,7 +125,7 @@ internal fun LazyListScope.settingsHomeItems(
         item(key = "no-results", contentType = "state") {
             NjEmptyState(
                 title = stringResource(R.string.nj_set_search_empty_title),
-                body = stringResource(R.string.nj_set_search_empty_body),
+                spoken = stringResource(R.string.nj_set_search_empty_body),
                 icon = NjIcons.Search,
             )
         }
@@ -137,6 +138,7 @@ internal fun LazyListScope.settingsHomeItems(
                     group = group,
                     rows = groupRows,
                     env = env,
+                    themeRow = !searching && group == SettingsGroup.APPEARANCE,
                     modifier = Modifier.padding(horizontal = NjSpacing.m).njEnter(index + 2),
                 )
             }
@@ -144,7 +146,7 @@ internal fun LazyListScope.settingsHomeItems(
     }
 }
 
-/** The [rows] that match [query], by the title and the description the user sees. */
+/** The [rows] that match [query], by the title the user sees and the sentence about the row. */
 @Composable
 internal fun searchSettingsRows(
     rows: List<SettingsRow>,
@@ -160,11 +162,16 @@ private fun SettingsGroupCard(
     group: SettingsGroup,
     rows: List<SettingsRow>,
     env: SettingsEnv,
+    themeRow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
         NjSectionHeader(stringResource(group.title))
         NjGroup {
+            if (themeRow) {
+                SettingsThemeRow(theme = env.settings.theme, onTheme = env.edit::setTheme)
+                NjRowDivider()
+            }
             rows.forEachIndexed { index, row ->
                 if (index > 0) NjRowDivider()
                 if (row.page == SettingsPage.HOME) HomeRow(row, env) else FoundRow(row, env)
@@ -173,15 +180,15 @@ private fun SettingsGroupCard(
     }
 }
 
-/** A search result from a sub-screen: the row title, the sub-screen name under it, and a tap opens the sub-screen. */
+/** A search result from a sub-screen: the row title, the sub-screen name at the end, and a tap opens the sub-screen. */
 @Composable
 private fun FoundRow(
     row: SettingsRow,
     env: SettingsEnv,
 ) {
-    NjNavRow(
+    SettingsNavRow(
         title = rowTitle(row),
-        supporting = pageTitle(row.page),
+        value = pageTitle(row.page),
         onClick = { env.navigate(row.page) },
     )
 }
@@ -193,33 +200,33 @@ private fun HomeRow(
     env: SettingsEnv,
 ) {
     val s = env.settings
-    val vm = env.viewModel
+    val vm = env.edit
     val title = rowTitle(row)
-    val supporting = row.supporting?.let { stringResource(it) }
+    val note = row.supporting?.let { stringResource(it) }
     val icon = rowIcon(row)
     when (row) {
         SettingsRow.NOTIFY_SUSPICIOUS -> {
-            NjSwitchRow(title, s.notifySuspicious, vm::setNotifySuspicious, supporting = supporting, leadingIcon = icon)
+            SettingsSwitchRow(title, s.notifySuspicious, vm::setNotifySuspicious, icon = icon, note = note)
         }
 
         SettingsRow.NOTIFY_NOTABLE -> {
-            NjSwitchRow(title, s.notifyNotable, vm::setNotifyNotable, supporting = supporting, leadingIcon = icon)
+            SettingsSwitchRow(title, s.notifyNotable, vm::setNotifyNotable, icon = icon, note = note)
         }
 
         SettingsRow.NOTIFY_CB -> {
-            NjSwitchRow(title, s.notifyCb, vm::setNotifyCb, supporting = supporting, leadingIcon = icon)
+            SettingsSwitchRow(title, s.notifyCb, vm::setNotifyCb, icon = icon, note = note)
         }
 
         SettingsRow.SAFE_MODE -> {
-            NjSwitchRow(title, s.safeMode, vm::setSafeMode, supporting = supporting, leadingIcon = icon)
+            SettingsSwitchRow(title, s.safeMode, { vm.setSafeMode(it) }, icon = icon, note = note)
         }
 
         SettingsRow.DEBUG_LOGGING -> {
-            NjSwitchRow(title, s.debugLogging, vm::setDebugLogging, supporting = supporting, leadingIcon = icon)
+            SettingsSwitchRow(title, s.debugLogging, vm::setDebugLogging, icon = icon, note = note)
         }
 
         SettingsRow.MODE -> {
-            ModeRow(title, supporting, icon, env)
+            ModeRow(title, note, icon, env)
         }
 
         SettingsRow.RETENTION -> {
@@ -227,39 +234,81 @@ private fun HomeRow(
         }
 
         SettingsRow.VERSION -> {
-            NjListRow(title = title, leadingIcon = icon)
+            SettingsNavRow(title = title, onClick = null, icon = icon, value = BuildConfig.VERSION_NAME, mono = true)
         }
 
         SettingsRow.DELETE_ALL -> {
-            NjListRow(
-                title = title,
-                supporting = supporting,
-                leadingIcon = icon,
-                destructive = true,
-                onClick = vm::requestDeleteAll,
-            )
+            SettingsNavRow(title = title, onClick = vm::requestDeleteAll, icon = icon, note = note)
         }
 
         else -> {
-            NjNavRow(title = title, onClick = homeRowClick(row, env), supporting = supporting, leadingIcon = icon)
+            SettingsNavRow(title = title, onClick = homeRowClick(row, env), icon = icon, value = rowValue(row, s), note = note)
         }
     }
 }
+
+/** The value at the end of a home row that opens a sub-screen: the main state of that sub-screen as a word or a number. */
+@Composable
+private fun rowValue(
+    row: SettingsRow,
+    settings: Settings,
+): String? =
+    when (row) {
+        SettingsRow.NOTIFY_MORE -> {
+            digestLabel(settings.notifyDigest)
+        }
+
+        SettingsRow.DETECTION -> {
+            stringResource(R.string.v2set_value_detection, settings.detectSilentCount, settings.detectSilentWindowMin)
+        }
+
+        SettingsRow.SEVERITY -> {
+            val changed = settings.severityOverrides.size
+            if (changed == 0) stringResource(R.string.v2set_value_default) else stringResource(R.string.v2set_value_changed, changed)
+        }
+
+        SettingsRow.CELL -> {
+            onOffLabel(settings.cbLog)
+        }
+
+        SettingsRow.OUTGOING -> {
+            onOffLabel(settings.outgoingEnabled)
+        }
+
+        SettingsRow.PRIVACY -> {
+            if (settings.appLock) {
+                stringResource(R.string.v2set_value_lock_on, lockTimeoutLabel(settings.lockTimeout))
+            } else {
+                stringResource(R.string.v2set_value_lock_off)
+            }
+        }
+
+        SettingsRow.APPEARANCE -> {
+            stringResource(if (settings.dynamicColor) R.string.v2set_value_wallpaper else accentName(settings.accent))
+        }
+
+        else -> {
+            null
+        }
+    }
+
+@Composable
+private fun onOffLabel(on: Boolean): String = stringResource(if (on) R.string.v2set_value_on else R.string.v2set_value_off)
 
 /** What a tap on a home row that opens something does. */
 private fun homeRowClick(
     row: SettingsRow,
     env: SettingsEnv,
 ): () -> Unit {
-    val open: (Route) -> () -> Unit = { route -> { env.actions.open(route) } }
+    val open: (Route) -> () -> Unit = { route -> { env.open(route) } }
     return when (row) {
         SettingsRow.EXPORT -> open(Route.Export)
         SettingsRow.VIEW_LOGS -> open(Route.Logs)
         SettingsRow.AUDIT_HISTORY -> open(Route.AuditHistory)
         SettingsRow.BLIND_SPOTS -> open(Route.BlindSpots)
-        SettingsRow.REMOVE_MODULE -> env.viewModel::requestRemoveModule
-        SettingsRow.RESTART_PHONE -> env.viewModel::requestRestartPhone
-        SettingsRow.SHARE_DIAGNOSTICS -> env.onSendDiagnostics
+        SettingsRow.REMOVE_MODULE -> env.edit::requestRemoveModule
+        SettingsRow.RESTART_PHONE -> env.edit::requestRestartPhone
+        SettingsRow.SHARE_DIAGNOSTICS -> env.system.onSendDiagnostics
         else -> ({ env.navigate(row.opens ?: row.page) })
     }
 }
@@ -267,7 +316,7 @@ private fun homeRowClick(
 @Composable
 private fun ModeRow(
     title: String,
-    supporting: String?,
+    note: String?,
     icon: ImageVector?,
     env: SettingsEnv,
 ) {
@@ -276,17 +325,17 @@ private fun ModeRow(
             NjOption(UiMode.SIMPLE, stringResource(R.string.mode_simple)),
             NjOption(UiMode.RESEARCHER, stringResource(R.string.mode_researcher)),
         )
-    NjNavRow(
+    SettingsNavRow(
         title = title,
-        supporting = supporting,
-        leadingIcon = icon,
+        icon = icon,
         value = modeOptions.first { it.value == env.settings.mode }.label,
+        note = note,
         onClick = {
             env.pick(
                 title = R.string.settings_group_mode,
                 options = modeOptions,
                 selected = env.settings.mode,
-                onSelect = env.viewModel::requestMode,
+                onSelect = env.edit::requestMode,
             )
         },
     )
@@ -305,45 +354,49 @@ private fun RetentionRow(
             NjOption(Retention.DAYS_365, stringResource(R.string.settings_retention_365)),
             NjOption(Retention.FOREVER, stringResource(R.string.settings_retention_forever)),
         )
-    NjNavRow(
+    SettingsNavRow(
         title = title,
-        leadingIcon = icon,
+        icon = icon,
         value = retentionLabel(env.settings.retention),
         onClick = {
             env.pick(
                 title = R.string.settings_data_retentiondays,
                 options = retentionOptions,
                 selected = env.settings.retention,
-                onSelect = env.viewModel::requestRetention,
+                onSelect = env.edit::requestRetention,
             )
         },
     )
 }
 
-/** The title of [row] as the user sees it. The version row has the version name in it. */
+/** The title of [row] as the user sees it. */
 @Composable
-private fun rowTitle(row: SettingsRow): String =
-    if (row == SettingsRow.VERSION) stringResource(row.title, BuildConfig.VERSION_NAME) else stringResource(row.title)
+private fun rowTitle(row: SettingsRow): String = stringResource(row.title)
 
 /** The icon of a home row. Rows on a sub-screen have no icon. */
 private fun rowIcon(row: SettingsRow): ImageVector? =
     when (row) {
         SettingsRow.APPEARANCE -> NjIcons.Appearance
         SettingsRow.MODE -> NjIcons.Gear
-        SettingsRow.NOTIFY_SUSPICIOUS, SettingsRow.SEVERITY -> NjIcons.Warning
+        SettingsRow.NOTIFY_SUSPICIOUS -> NjLineIcons.Suspicious
+        SettingsRow.SEVERITY -> NjIcons.Warning
         SettingsRow.NOTIFY_NOTABLE -> NjIcons.Diamond
-        SettingsRow.SAFE_MODE, SettingsRow.BLIND_SPOTS -> NjIcons.Shield
+        SettingsRow.SAFE_MODE -> NjLineIcons.SafeMode
+        SettingsRow.BLIND_SPOTS -> NjLineIcons.Hidden
         SettingsRow.NOTIFY_CB, SettingsRow.CELL -> NjIcons.Broadcast
         SettingsRow.NOTIFY_MORE -> NjIcons.Bell
         SettingsRow.DETECTION -> NjIcons.Tune
-        SettingsRow.OUTGOING, SettingsRow.EXPORT, SettingsRow.SHARE_DIAGNOSTICS -> NjIcons.Send
-        SettingsRow.PRIVACY -> NjIcons.Lock
+        SettingsRow.OUTGOING, SettingsRow.SHARE_DIAGNOSTICS -> NjIcons.Send
+        SettingsRow.EXPORT -> NjLineIcons.Export
+        SettingsRow.PRIVACY -> NjLineIcons.Lock
         SettingsRow.RETENTION -> NjIcons.Database
-        SettingsRow.DELETE_ALL -> NjIcons.Close
-        SettingsRow.REMOVE_MODULE, SettingsRow.DEBUG_LOGGING, SettingsRow.RESTART_PHONE -> NjIcons.Tools
+        SettingsRow.DELETE_ALL -> NjLineIcons.Delete
+        SettingsRow.REMOVE_MODULE, SettingsRow.RESTART_PHONE -> NjIcons.Tools
+        SettingsRow.DEBUG_LOGGING -> NjLineIcons.Code
         SettingsRow.VIEW_LOGS -> NjIcons.Inbox
-        SettingsRow.AUDIT_HISTORY -> NjIcons.Check
-        SettingsRow.VERSION -> NjIcons.Info
+        SettingsRow.AUDIT_HISTORY -> NjLineIcons.Reviewed
+        SettingsRow.DEVICE_STATUS -> NjLineIcons.Status
+        SettingsRow.VERSION -> NjLineIcons.Info
         else -> null
     }
 
@@ -363,36 +416,41 @@ private fun SettingsHomePreviewContent() {
             modifier = Modifier.padding(horizontal = NjSpacing.m),
         )
         Column(Modifier.padding(horizontal = NjSpacing.m), verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-            NjSectionHeader(stringResource(R.string.settings_group_appearance))
+            NjSectionHeader(stringResource(R.string.v2set_group_alerts))
             NjGroup {
-                NjNavRow(
-                    title = stringResource(R.string.settings_group_appearance),
-                    supporting = stringResource(R.string.nj_set_row_appearance_sub),
-                    leadingIcon = NjIcons.Appearance,
-                    onClick = {},
-                )
-                NjRowDivider()
-                NjNavRow(
-                    title = stringResource(R.string.settings_group_mode),
-                    supporting = stringResource(R.string.settings_mode_sub),
-                    leadingIcon = NjIcons.Gear,
-                    value = stringResource(R.string.mode_simple),
-                    onClick = {},
-                )
-            }
-            NjSectionHeader(stringResource(R.string.settings_group_notifications))
-            NjGroup {
-                NjSwitchRow(
+                SettingsSwitchRow(
                     title = stringResource(R.string.settings_notify_suspicious),
                     checked = true,
                     onCheckedChange = {},
-                    leadingIcon = NjIcons.Warning,
+                    icon = NjLineIcons.Suspicious,
                 )
                 NjRowDivider()
-                NjNavRow(
+                SettingsNavRow(
                     title = stringResource(R.string.nj_set_row_notify_more),
-                    supporting = stringResource(R.string.nj_set_row_notify_more_sub),
-                    leadingIcon = NjIcons.Bell,
+                    icon = NjIcons.Bell,
+                    value = stringResource(R.string.settings_digest_weekly),
+                    onClick = {},
+                )
+            }
+            NjSectionHeader(stringResource(R.string.v2set_group_data))
+            NjGroup {
+                SettingsNavRow(
+                    title = stringResource(R.string.v2set_row_keep_history),
+                    icon = NjIcons.Database,
+                    value = stringResource(R.string.settings_retention_90),
+                    onClick = {},
+                )
+                NjRowDivider()
+                SettingsNavRow(title = stringResource(R.string.settings_export), icon = NjLineIcons.Export, onClick = {})
+            }
+            NjSectionHeader(stringResource(R.string.v2set_group_display))
+            NjGroup {
+                SettingsThemeRow(theme = ThemeMode.SYSTEM, onTheme = {})
+                NjRowDivider()
+                SettingsNavRow(
+                    title = stringResource(R.string.settings_group_mode),
+                    icon = NjIcons.Gear,
+                    value = stringResource(R.string.mode_simple),
                     onClick = {},
                 )
             }

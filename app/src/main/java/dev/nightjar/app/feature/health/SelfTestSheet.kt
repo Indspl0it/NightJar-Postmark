@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import dev.nightjar.app.ui.components.NjTonalButton
 import dev.nightjar.app.ui.theme.NjRoles
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
 
 /**
@@ -65,7 +65,7 @@ fun SelfTestSection(
             Column(verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
                 Text(
                     stringResource(R.string.selftest_optional_body),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = NjType.body,
                     color = NjTheme.roles.mu,
                 )
                 val last = state.lastRun
@@ -185,7 +185,7 @@ private fun SelfTestSheetBody(
 private fun SheetTitle(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.headlineSmall,
+        style = NjType.sheetTitle,
         color = NjTheme.roles.tx,
         modifier = Modifier.semantics { heading() },
     )
@@ -200,7 +200,7 @@ private fun PickerContent(
     onDismiss: () -> Unit,
 ) {
     SheetTitle(stringResource(R.string.bs_07_title))
-    Text(stringResource(R.string.selftest_picker_hint), style = MaterialTheme.typography.bodyMedium, color = NjTheme.roles.mu)
+    Text(stringResource(R.string.selftest_picker_hint), style = NjType.body, color = NjTheme.roles.mu)
     NjTextButton(
         text = stringResource(if (state.allSelected) R.string.selftest_clear_all else R.string.selftest_select_all),
         onClick = { onSetAll(!state.allSelected) },
@@ -242,7 +242,7 @@ private fun Progress(state: SelfTestUiState) {
     )
     Text(
         stringResource(R.string.selftest_progress, state.completed, state.total),
-        style = MaterialTheme.typography.labelMedium,
+        style = NjType.tag,
         color = NjTheme.roles.tx,
     )
     state.current?.let { canary ->
@@ -363,16 +363,16 @@ private fun plainCode(
         .replace('_', ' ')
 
 /**
- * Neutral by design: a failed canary is information, not an alarm, so it uses the amber tone and never red. The icon
- * marks pass and fail, so colour is not the only cue.
+ * Neutral by design: a failed canary is information, not an alarm, so no status uses a severity hue. A result that is
+ * not a pass uses the full text colour and a pass uses the muted colour; the icon and the label give the status.
  */
 private fun statusColor(
     roles: NjRoles,
     status: SelfTestStatus?,
 ): Color =
     when (status) {
-        SelfTestStatus.PASS -> roles.ok
-        SelfTestStatus.FAIL, SelfTestStatus.TIMEOUT -> roles.amb
+        SelfTestStatus.PASS -> roles.mu
+        SelfTestStatus.FAIL, SelfTestStatus.TIMEOUT -> roles.tx
         else -> roles.mu
     }
 
@@ -428,7 +428,7 @@ private fun CoverageBlock(state: SelfTestUiState) {
     }
 }
 
-private fun canaryLabel(canary: CanaryClass): Int =
+internal fun canaryLabel(canary: CanaryClass): Int =
     when (canary) {
         CanaryClass.FLASH -> R.string.selftest_canary_flash
         CanaryClass.DATA_PORT -> R.string.selftest_canary_data_port
@@ -440,7 +440,7 @@ private fun canaryLabel(canary: CanaryClass): Int =
         CanaryClass.REPLACE -> R.string.selftest_canary_replace
     }
 
-private fun statusLabel(status: SelfTestStatus?): Int =
+internal fun statusLabel(status: SelfTestStatus?): Int =
     when (status) {
         SelfTestStatus.PASS -> R.string.selftest_status_pass
         SelfTestStatus.FAIL -> R.string.selftest_status_fail

@@ -23,6 +23,7 @@ import dev.nightjar.app.domain.protection.ModuleFailure
 import dev.nightjar.app.domain.protection.ModuleInstallState
 import dev.nightjar.app.domain.protection.ModuleOpResult
 import dev.nightjar.app.domain.protection.ModuleStatus
+import dev.nightjar.app.domain.protection.ProfileStatus
 import dev.nightjar.app.domain.protection.ProtectionReport
 import dev.nightjar.app.domain.protection.RootSolution
 import dev.nightjar.app.domain.text.Strings
@@ -37,6 +38,7 @@ import dev.nightjar.app.feature.protection.RestartBlock
 import dev.nightjar.app.feature.protection.SessionRegistry
 import dev.nightjar.app.feature.shell.heroText
 import dev.nightjar.contract.ClassId
+import dev.nightjar.contract.HookState
 import dev.nightjar.contract.Severity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,6 +88,18 @@ data class HealthUiState(
     val payloadVersion: String? = null,
     val hooksLive: Int = 0,
     val hooksTotal: Int = 0,
+    val hooksNotApplicable: Int = 0,
+    val hooksFailed: Int = 0,
+    val hooksOff: Int = 0,
+    /** The date and time of the last module handshake in the user's locale, or null when there is none this boot. */
+    val lastHandshake: String? = null,
+    /** True when the last refresh could not read the protection state or the module state. The values can be old. */
+    val refreshFailed: Boolean = false,
+    /**
+     * False when no refresh could read the module state. [moduleState] and [framework] then have no proof, and the
+     * checklist shows the module and framework rows as unknown, not as a fault.
+     */
+    val moduleKnown: Boolean = true,
     val coverage: List<CoverageRow> = emptyList(),
     val lostEvents: Int = 0,
     val databaseBytes: Long = 0,
@@ -100,9 +114,30 @@ data class HealthUiState(
     /** Is open. */
     val confirmRestart: Boolean = false,
     val restarting: Boolean = false,
+    /** One line for each hook the module reported for this build. The names show only in Researcher mode. */
+    val hooks: List<HookLine> = emptyList(),
+    /** The phone model (`Build.MODEL`). Blank before the first read. */
+    val model: String = "",
+    /** The Android version (`Build.VERSION.RELEASE`). Blank before the first read. */
+    val androidRelease: String = "",
+    /** The number of SIMs in the ready state. Null before the first read. */
+    val simsReady: Int? = null,
+    /** How the module knows this build. Null without a handshake this boot. */
+    val profile: ProfileStatus? = null,
+    /** True when the capture hooks are live, as the module reports. Null without a handshake this boot. */
+    val captureLive: Boolean? = null,
+    /** The revision of the rules snapshot that the module applied. Null without a payload session or a health document. */
+    val rulesRevision: Long? = null,
 ) {
     val showDatabaseRow: Boolean get() = shouldShowDatabaseRow(databaseBytes)
 }
+
+/** One hook as the module reported it: its name, its state and the count of errors in its callback. */
+data class HookLine(
+    val id: String,
+    val state: HookState,
+    val errors: Int = 0,
+)
 
 /** One snackbar each for the phone service restart. */
 sealed interface HealthEvent {
@@ -147,6 +182,10 @@ class HealthViewModel
 
         private val dateFormat =
             DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
+
+        /** Date and time of the last handshake ("7 Dec 2026, 14:02" in the user's locale). */
+        private val handshakeFormat =
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
         private val hookFingerprint = MutableStateFlow(Build.FINGERPRINT)
 
@@ -200,7 +239,7 @@ class HealthViewModel
             refreshJob?.cancel()
             refreshJob =
                 viewModelScope.launch {
-                    runCatching { protection.refresh() }
+                    val protectionRead = runCatching { protection.refresh() }
                     runCatching { sessions.restore() }
                     // A call can end while the screen is open: Refresh reads the block again.
                     if (state.value.phoneProblem) {
@@ -212,17 +251,20 @@ class HealthViewModel
                     hookFingerprint.value = handshake?.buildFingerprint ?: Build.FINGERPRINT
                     val root: RootSolution? = runCatching { installer.detectRoot() }.getOrNull()
                     val rootLabel: String? = root?.let { solution -> strings.get(solution.manager.labelKey) }
-                    val module: ModuleStatus? = runCatching { installer.status(activeThisBoot = active) }.getOrNull()
+                    val moduleRead = runCatching { installer.status(activeThisBoot = active) }
+                    val module: ModuleStatus? = moduleRead.getOrNull()
+                    // A cancelled refresh is not a fault: a new refresh replaced it.
+                    val failed = HealthStatusLogic.refreshFailed(listOf(protectionRead, moduleRead))
                     val reads =
                         withContext(Dispatchers.IO) {
                             DeviceReads(
                                 databaseBytes = runCatching { databaseSizeBytes(context, NightjarDatabase.NAME) }.getOrDefault(0),
-                                simNames = strings.simNames(simSlots.readySlots()),
+                                readySlots = simSlots.readySlots(),
                                 rulesRevision = runCatching { rulesRepository.observe().first().revision() }.getOrNull(),
                             )
                         }
-                    simNames = reads.simNames
-                    applyRefresh(handshake, active, root, rootLabel, module, reads)
+                    simNames = strings.simNames(reads.readySlots)
+                    applyRefresh(handshake, active, root, rootLabel, module, reads, failed)
                 }
         }
 
@@ -265,7 +307,8 @@ class HealthViewModel
         /** The values [refresh] reads on [Dispatchers.IO]. */
         private class DeviceReads(
             val databaseBytes: Long,
-            val simNames: String,
+            /** The SIM slots in the ready state. */
+            val readySlots: List<Int>,
             /** The revision of the current rules of the app, the one RulesSync pushes. */
             val rulesRevision: Long?,
         )
@@ -277,23 +320,30 @@ class HealthViewModel
             rootLabel: String?,
             module: ModuleStatus?,
             reads: DeviceReads,
+            failed: Boolean,
         ) {
             state.update {
                 val base =
                     it.copy(
                         loading = false,
+                        refreshFailed = failed,
+                        lastHandshake = handshake?.let { shake -> handshakeFormat.format(Instant.ofEpochMilli(shake.receivedAtWallMs)) },
                         // "installed" is "an Xposed framework is present"; the payload handshake is the only proof
                         // the module is loaded, so a framework without one reads as not loaded yet.
+                        // A failed module read proves nothing: the values of the read before it stay. When there is no
+                        // such read, the module and framework rows have no result.
+                        moduleKnown = module != null || (!it.loading && it.moduleKnown),
                         moduleState =
                             when {
-                                module?.installed == null -> ModuleInstallState.NOT_INSTALLED
+                                module == null -> it.moduleState
+                                module.installed == null -> ModuleInstallState.NOT_INSTALLED
                                 active -> ModuleInstallState.INSTALLED
                                 else -> ModuleInstallState.PENDING_REBOOT
                             },
                         rootManager = rootLabel ?: "",
                         rooted = root?.isRooted,
                         rootVersion = root?.version,
-                        framework = module?.installed != null,
+                        framework = if (module == null) it.framework else module.installed != null,
                         buildFull = hookFingerprint.value,
                         appVersion = BuildConfig.VERSION_NAME,
                         payloadVersion = handshake?.payloadVersion,
@@ -303,6 +353,12 @@ class HealthViewModel
                         // after the session ends, so it is read only while a session exists.
                         rules = ipc.session?.let { rulesHealth(ipc.health, reads.rulesRevision) },
                         payloadNewer = ipc.session?.payloadNewer,
+                        rulesRevision = ipc.session?.let { ipc.health?.rulesRevision },
+                        model = Build.MODEL.orEmpty(),
+                        androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                        simsReady = reads.readySlots.size,
+                        profile = handshake?.profile,
+                        captureLive = handshake?.captureTierLive,
                     )
                 protection.report.value?.let { report -> applyHero(base, report) } ?: base
             }
@@ -310,7 +366,16 @@ class HealthViewModel
 
         private fun applyHooks(rows: List<HookStatus>) {
             val counts = hookCounts(rows)
-            state.update { it.copy(hooksLive = counts.live, hooksTotal = counts.total) }
+            state.update {
+                it.copy(
+                    hooksLive = counts.live,
+                    hooksTotal = counts.total,
+                    hooksNotApplicable = counts.notApplicable,
+                    hooksFailed = counts.failed,
+                    hooksOff = counts.off,
+                    hooks = rows.map { row -> HookLine(id = row.hookId, state = row.state, errors = row.errorCount) },
+                )
+            }
         }
 
         private fun coverageRow(row: Coverage): CoverageRow =

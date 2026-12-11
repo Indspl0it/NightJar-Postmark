@@ -28,6 +28,24 @@ private const val SAME_BURST =
 private const val FEED_CLASS_M = "(m.classId NOT IN ('CL-NORMAL', 'CL-MO-VISIBLE') OR m.fate = 'FT-BLOCKED')"
 private const val FEED_CLASS = "(classId NOT IN ('CL-NORMAL', 'CL-MO-VISIBLE') OR fate = 'FT-BLOCKED')"
 
+/**
+ * The order of the feed and of its id list, for the alias `m`: the local day (newest first), then inside a day the
+ * messages on hold, then the messages of a severity that needs attention (`:attentionSeverity`), then the newest
+ * first. The day comes first, so the day groups of the list stay whole across pages.
+ *
+ * The day and the two ranks are expressions, so SQLite sorts the filtered rows; it cannot read them in the order of
+ * the `(receivedAtWall)` index. The sort runs on the query thread of the pager, never on the main thread.
+ */
+private const val FEED_ORDER =
+    "date(m.receivedAtWall / 1000, 'unixepoch', 'localtime') DESC, m.isQuarantined DESC, " +
+        "(m.severity IN (:attentionSeverity)) DESC, m.receivedAtWall DESC, m.id DESC"
+
+/**
+ * The class code that a list row shows, for the alias `m`: the class id without its `CL-` prefix, with spaces
+ * ("WAP CP"). The search matches it, so the user can type the code that the row shows.
+ */
+private const val CLASS_CODE_M = "replace(substr(m.classId, 4), '-', ' ')"
+
 private const val NOT_MERGED_AWAY =
     """
     AND (m.isQuarantined = 1 OR NOT EXISTS (
@@ -148,8 +166,8 @@ data class PreviewRow(
 /**
  * Queries over `message`.
  *
- * The feed query is a single static statement with every filter optional, so Room can pre-compile it, PagingSource
- * keeps using the `(receivedAtWall)` index for the order, and no user input is ever concatenated into SQL. The
+ * The feed query is a single static statement with every filter optional, so Room can pre-compile it and no user input is
+ * ever concatenated into SQL. [FEED_ORDER] gives the order: day, on hold, attention severity, newest. The
  * mandatory exclusions live in the SQL, not in callers: counters (`CL-NORMAL`, `CL-MO-VISIBLE`, unless blocked) and
  * self-test rows.
  * Delivery reports (`CL-STATUS`) show by default; only `includeStatus = false` (the user's setting) hides them.
@@ -190,6 +208,8 @@ interface MessageDao {
           AND (:slot IS NULL OR m.slot = :slot)
           AND (:searchLike IS NULL
                OR m.textPreview LIKE :searchLike ESCAPE '\'
+               OR m.title LIKE :searchLike ESCAPE '\'
+               OR """ + CLASS_CODE_M + """ LIKE :searchLike ESCAPE '\'
                OR m.contentType LIKE :searchLike ESCAPE '\'
                OR pl.label LIKE :searchLike ESCAPE '\'
                OR m.originatorNorm LIKE :searchNormLike ESCAPE '\'
@@ -199,7 +219,7 @@ interface MessageDao {
           AND (:contentTypeLike IS NULL OR m.contentType LIKE :contentTypeLike ESCAPE '\')
           AND (:packageLike IS NULL OR pl.label LIKE :packageLike ESCAPE '\'
                OR m.consumerPackage LIKE :packageLike ESCAPE '\' OR m.callingPackage LIKE :packageLike ESCAPE '\')
-        ORDER BY m.receivedAtWall DESC, m.id DESC
+        ORDER BY """ + FEED_ORDER + """
         """,
     )
     // One parameter per optional feed filter; each is bound by name in the SQL above, so a bag type would not shorten it.
@@ -253,6 +273,8 @@ interface MessageDao {
           AND (:slot IS NULL OR m.slot = :slot)
           AND (:searchLike IS NULL
                OR m.textPreview LIKE :searchLike ESCAPE '\'
+               OR m.title LIKE :searchLike ESCAPE '\'
+               OR """ + CLASS_CODE_M + """ LIKE :searchLike ESCAPE '\'
                OR m.contentType LIKE :searchLike ESCAPE '\'
                OR pl.label LIKE :searchLike ESCAPE '\'
                OR m.originatorNorm LIKE :searchNormLike ESCAPE '\'
@@ -320,6 +342,8 @@ interface MessageDao {
           AND (:slot IS NULL OR m.slot = :slot)
           AND (:searchLike IS NULL
                OR m.textPreview LIKE :searchLike ESCAPE '\'
+               OR m.title LIKE :searchLike ESCAPE '\'
+               OR """ + CLASS_CODE_M + """ LIKE :searchLike ESCAPE '\'
                OR m.contentType LIKE :searchLike ESCAPE '\'
                OR pl.label LIKE :searchLike ESCAPE '\'
                OR m.originatorNorm LIKE :searchNormLike ESCAPE '\'
@@ -329,7 +353,7 @@ interface MessageDao {
           AND (:contentTypeLike IS NULL OR m.contentType LIKE :contentTypeLike ESCAPE '\')
           AND (:packageLike IS NULL OR pl.label LIKE :packageLike ESCAPE '\'
                OR m.consumerPackage LIKE :packageLike ESCAPE '\' OR m.callingPackage LIKE :packageLike ESCAPE '\')
-        ORDER BY m.receivedAtWall DESC, m.id DESC
+        ORDER BY """ + FEED_ORDER + """
         """,
     )
     // Same filter set as [feed]; the ids query needs every bound parameter too.
@@ -360,6 +384,25 @@ interface MessageDao {
         contentTypeLike: String?,
         packageLike: String?,
     ): List<FeedIdRow>
+
+    /**
+     * The time slots of [slotMs] between [fromWall] (inclusive) and [toWall] (exclusive) that have a message of the
+     * list, as `receivedAtWall / slotMs`. The date picker of the filter marks the days of these slots. Same
+     * mandatory exclusions as [feed]: no self-test rows and no counter-only classes.
+     */
+    @Query(
+        """
+        SELECT DISTINCT m.receivedAtWall / :slotMs FROM message AS m
+        WHERE m.isSelfTest = 0
+          AND """ + FEED_CLASS_M + """
+          AND m.receivedAtWall >= :fromWall AND m.receivedAtWall < :toWall
+        """,
+    )
+    fun observeActiveSlots(
+        fromWall: Long,
+        toWall: Long,
+        slotMs: Long,
+    ): Flow<List<Long>>
 
     /**
      * The SQL pre-filter of the rule preview.
@@ -498,6 +541,36 @@ interface MessageDao {
 
     @Query("SELECT * FROM message WHERE eventId = :eventId")
     suspend fun findByEventId(eventId: String): MessageEntity?
+
+    /**
+     * Rows that can hold the parts of one concatenated message: same originator, reference, total, subscription and
+     * slot, received inside the time window, newest first. `IS` also matches a null originator. The originator index
+     * bounds the read.
+     */
+    @Query(
+        "SELECT * FROM message WHERE originatorNorm IS :originatorNorm AND concatRef = :concatRef " +
+            "AND partsTotal = :partsTotal AND subId = :subId AND slot = :slot " +
+            "AND receivedAtWall BETWEEN :fromWallMs AND :toWallMs " +
+            "ORDER BY receivedAtWall DESC, id DESC LIMIT :limit",
+    )
+    suspend fun concatCandidates(
+        originatorNorm: String?,
+        concatRef: Int,
+        partsTotal: Int,
+        subId: Int,
+        slot: Int,
+        fromWallMs: Long,
+        toWallMs: Long,
+        limit: Int,
+    ): List<MessageEntity>
+
+    /** The ids of the rows of [classId] after [afterId], in id order: one page of a resumable scan. */
+    @Query("SELECT id FROM message WHERE classId = :classId AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun idsOfClassAfter(
+        classId: String,
+        afterId: Long,
+        limit: Int,
+    ): List<Long>
 
     /** The newest rows of every class, self-test rows included (debug dump). */
     @Query("SELECT * FROM message ORDER BY receivedAtWall DESC, id DESC LIMIT :limit")

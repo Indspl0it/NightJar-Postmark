@@ -9,8 +9,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * The chip row of Messages (03). One chip is active at a time; [SIM1]/[SIM2] filter by SIM slot, the others by
- * severity, quarantine state, direction or class.
+ * The chip of an earlier Messages list. One value is active at a time. The list now uses only [ALL] and
+ * [QUARANTINED] ("On hold"). The other values stay, because a saved view or a link can still carry them:
+ * [FilterSpec.normalized] moves each one into the filter field that has the same effect.
  */
 enum class FeedChip(val wire: String) {
     ALL("ALL"),
@@ -59,11 +60,14 @@ data class FilterSpec(
     /** "Needs attention": only held or Suspicious rows that are not reviewed. ANDed with the other fields. */
     val attentionOnly: Boolean = false,
     /**
-     * SCREENS1-X16: the relative date preset that produced [fromWall]/[toWall] (the feature's preset name, for example
-     * `LAST_7_DAYS`), so a saved view re-resolves it on apply. Null for a fixed range, and for a view saved before the
-     * field existed: the caller then detects the preset from the bounds. It narrows nothing by itself.
+     * The relative date preset that produced [fromWall]/[toWall] (the feature's preset name, for example `TODAY` or
+     * `THIS_WEEK`). The list and a saved view compute the dates again from it, so "Today" is the current day also
+     * after midnight. Null for a fixed range, and for a view saved before the field existed: the caller then detects
+     * the preset from the bounds. It narrows nothing by itself.
      */
     val rangePreset: String? = null,
+    /** The SIM card slot (0 or 1). Null means every slot. */
+    val slot: Int? = null,
 ) {
     /** True when nothing narrows the feed beyond the mandatory exclusions. */
     val isDefault: Boolean
@@ -71,7 +75,23 @@ data class FilterSpec(
             chip == FeedChip.ALL && classIds.isEmpty() && severities.isEmpty() && direction == null &&
                 fromWall == null && toWall == null && subId == null && !unreviewedOnly && !starredOnly &&
                 search.isNullOrBlank() && originatorQuery.isNullOrBlank() && port == null &&
-                contentType.isNullOrBlank() && packageQuery.isNullOrBlank() && fates.isEmpty() && !attentionOnly
+                contentType.isNullOrBlank() && packageQuery.isNullOrBlank() && fates.isEmpty() && !attentionOnly &&
+                slot == null
+
+    /**
+     * The same filter with an old [chip] value moved into its field: Suspicious becomes two severities, Outgoing
+     * the direction, Broadcasts two classes and SIM 1 or SIM 2 the [slot]. The result selects the same rows
+     * ([toArgs] gives the same arguments). [FeedChip.QUARANTINED] stays: no other field means "on hold".
+     */
+    fun normalized(): FilterSpec =
+        when (chip) {
+            FeedChip.ALL, FeedChip.QUARANTINED -> this
+            FeedChip.SUSPICIOUS -> copy(chip = FeedChip.ALL, severities = severities + ATTENTION_SEVERITIES)
+            FeedChip.OUTGOING -> copy(chip = FeedChip.ALL, direction = Direction.OUT)
+            FeedChip.BROADCASTS -> copy(chip = FeedChip.ALL, classIds = classIds + BROADCAST_CLASSES)
+            FeedChip.SIM1 -> copy(chip = FeedChip.ALL, slot = 0)
+            FeedChip.SIM2 -> copy(chip = FeedChip.ALL, slot = 1)
+        }
 
     /**
      * Flattens the chip and the advanced fields into the DAO's parameters. Every predicate in the DAO query is
@@ -85,13 +105,13 @@ data class FilterSpec(
         val severityFilter = LinkedHashSet<Severity>(severities)
         var quarantinedOnly = false
         var directionFilter = direction
-        var slotFilter: Int? = null
+        var slotFilter: Int? = slot
         when (chip) {
             FeedChip.ALL -> Unit
             FeedChip.SUSPICIOUS -> severityFilter.addAll(ATTENTION_SEVERITIES)
             FeedChip.QUARANTINED -> quarantinedOnly = true
             FeedChip.OUTGOING -> directionFilter = Direction.OUT
-            FeedChip.BROADCASTS -> classes.addAll(listOf(ClassId.CB, ClassId.CB_SIM))
+            FeedChip.BROADCASTS -> classes.addAll(BROADCAST_CLASSES)
             FeedChip.SIM1 -> slotFilter = 0
             FeedChip.SIM2 -> slotFilter = 1
         }
@@ -99,7 +119,8 @@ data class FilterSpec(
         val originator = originatorQuery?.trim()?.takeIf { it.isNotEmpty() }
         val pkg = packageQuery?.trim()?.takeIf { it.isNotEmpty() }
         return Args(
-            includeStatus = showDeliveryReports,
+            // A filter that asks for delivery reports by type shows them, also when the setting hides them.
+            includeStatus = showDeliveryReports || ClassId.STATUS in classes,
             classCount = classes.size,
             classIds = classes.map { it.wire() }.ifEmpty { listOf("") },
             severityCount = severityFilter.size,
@@ -166,6 +187,9 @@ data class FilterSpec(
         /** "Needs attention" and the Suspicious chip: every severity from SUSPICIOUS up. */
         val ATTENTION_SEVERITIES: List<Severity> = listOf(Severity.SUSPICIOUS, Severity.HIGH)
 
+        /** The classes of the old "Broadcasts" chip. */
+        val BROADCAST_CLASSES: List<ClassId> = listOf(ClassId.CB, ClassId.CB_SIM)
+
         /**
          * A `LIKE` pattern that matches [text] anywhere. `%`, `_` and the escape character are escaped, so a search for
          * `_` finds an underscore and not every row; the DAO queries declare `ESCAPE '\'`.
@@ -216,6 +240,8 @@ internal data class SavedFilter(
     val attentionOnly: Boolean = false,
     // Added later. Old JSON lacks it and reads as null.
     val rangePreset: String? = null,
+    // Added later. Old JSON lacks it and reads as "every SIM slot".
+    val slot: Int? = null,
 ) {
     fun toSpec(): FilterSpec =
         FilterSpec(
@@ -237,6 +263,7 @@ internal data class SavedFilter(
             fates = fates.mapNotNull { wire -> Fate.entries.firstOrNull { it.wire() == wire } }.toSet(),
             attentionOnly = attentionOnly,
             rangePreset = rangePreset?.takeIf { it.isNotBlank() },
+            slot = slot,
         )
 
     companion object {
@@ -266,6 +293,7 @@ internal data class SavedFilter(
                 fates = spec.fates.map { it.wire() },
                 attentionOnly = spec.attentionOnly,
                 rangePreset = spec.rangePreset,
+                slot = spec.slot,
             )
 
         /** Null for text that is not a saved filter object. */

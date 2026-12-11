@@ -49,16 +49,16 @@
     <!-- "Apps that send SMS" (Settings > Outgoing messages). -->
     <string name="settings_sending_apps">Apps that send messages</string>
     <string name="settings_sending_apps_intro">These apps sent messages from this phone. To block messages from an app, turn on its switch. The block works only when Outgoing monitor is on, safe mode is off and blocking is on.</string>
-    <string name="settings_sending_apps_empty">No app sent a message yet.</string>
+    <string name="settings_sending_apps_empty">No app sent a message.</string>
     <!-- A blocked app that has no stored sent SMS any more (retention or Delete all removed them). -->
     <string name="settings_sending_apps_none_stored">No recorded messages</string>
     <!-- %1$s = the app label, for example "Messages". -->
-    <string name="settings_sending_apps_block_title">Block messages from %1$s?</string>
+    <string name="settings_sending_apps_block_title">Block messages from %1$s</string>
     <!-- OutboundGate blocks every SMS of a blocked app, also normal saved texts. Emergency numbers still go out. The app gets RESULT_ERROR_GENERIC_FAILURE. -->
     <string name="settings_sending_apps_block_body">NightJar blocks every message that this app sends. The app may show a send error. The phone still sends messages to emergency numbers.</string>
     <!-- Added to the confirm when the app is the default SMS app (RoleManager ROLE_SMS holder). -->
     <string name="settings_sending_apps_block_default">This is your messaging app. After you block it, you cannot send messages from it.</string>
-    <string name="settings_sending_apps_block_confirm">Block</string>
+    <string name="settings_sending_apps_block_confirm">@string/action_block</string>
     <string name="nj_set_appearance_floating_bar">Floating bar</string>
     <string name="nj_set_appearance_floating_bar_sub">Show the tab bar as a floating panel.</string>
     <string name="nj_set_appearance_section_surfaces">Surfaces</string>

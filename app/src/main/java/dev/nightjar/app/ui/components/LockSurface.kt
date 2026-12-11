@@ -29,6 +29,7 @@ import dev.nightjar.app.R
 import dev.nightjar.app.core.security.AppLockResult
 import dev.nightjar.app.core.security.authenticateForAppLock
 import dev.nightjar.app.ui.theme.NjSpacing
+import dev.nightjar.app.ui.theme.NjTheme
 import dev.nightjar.app.ui.theme.findActivity
 import kotlinx.coroutines.launch
 
@@ -78,20 +79,20 @@ fun LockSurface(
 
     LaunchedEffect(Unit) { attempt() }
 
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier = modifier.fillMaxSize(), color = NjTheme.roles.bg, contentColor = NjTheme.roles.tx) {
         Column(
             modifier = Modifier.fillMaxSize().padding(NjSpacing.l + NjSpacing.s),
             verticalArrangement = Arrangement.spacedBy(NjSpacing.m, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                modifier = Modifier.size(88.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                modifier = Modifier.size(88.dp).background(NjTheme.roles.s2, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     NjIcons.Lock,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = NjTheme.roles.tx,
                     modifier = Modifier.size(40.dp),
                 )
             }
@@ -103,11 +104,11 @@ fun LockSurface(
             Text(
                 text = stringResource(R.string.lock_body),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = NjTheme.roles.mu,
                 textAlign = TextAlign.Center,
             )
             if (failed) {
-                NjInfoBanner(text = stringResource(R.string.lock_failed), kind = NjBannerKind.WARN)
+                NjInfoBanner(text = stringResource(R.string.lock_failed), kind = NjBannerKind.INFO)
             }
             NjPrimaryButton(
                 text = stringResource(R.string.lock_unlock),

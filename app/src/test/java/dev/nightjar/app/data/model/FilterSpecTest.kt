@@ -196,6 +196,61 @@ class FilterSpecTest {
     }
 
     @Test
+    fun `the SIM slot round-trips, and old json without it reads as no SIM filter`() {
+        val spec = FilterSpec(slot = 1, classIds = setOf(ClassId.SILENT))
+        assertEquals(spec, FilterSpec.fromJson(spec.toJson()))
+        assertEquals(1, spec.toArgs().slot)
+        assertFalse(spec.isDefault)
+        val old = """{"chip":"ALL","classIds":[],"subId":2,"starredOnly":true}"""
+        val restored = FilterSpec.fromJson(old)
+        assertNull(restored.slot)
+        assertEquals(2, restored.subId)
+        assertTrue(restored.starredOnly)
+    }
+
+    @Test
+    fun `json of an earlier version with an old chip loads and selects the same rows`() {
+        val chips =
+            mapOf(
+                "SUSPICIOUS" to FilterSpec(severities = setOf(Severity.SUSPICIOUS, Severity.HIGH)),
+                "OUTGOING" to FilterSpec(direction = Direction.OUT),
+                "BROADCASTS" to FilterSpec(classIds = setOf(ClassId.CB, ClassId.CB_SIM)),
+                "SIM1" to FilterSpec(slot = 0),
+                "SIM2" to FilterSpec(slot = 1),
+                "QUARANTINED" to FilterSpec(chip = FeedChip.QUARANTINED),
+            )
+        chips.forEach { (wire, field) ->
+            val restored = FilterSpec.fromJson("""{"chip":"$wire","unreviewedOnly":true}""")
+            // The chip is kept as it was stored.
+            assertEquals(FeedChip.from(wire), restored.chip, wire)
+            assertTrue(restored.unreviewedOnly, wire)
+            // The field form has the same query arguments, and is what the screen shows.
+            assertEquals(field.copy(unreviewedOnly = true), restored.normalized(), wire)
+            assertEquals(restored.toArgs(), restored.normalized().toArgs(), wire)
+        }
+    }
+
+    @Test
+    fun `normalising keeps the other fields and a normal spec as it is`() {
+        val spec = FilterSpec(chip = FeedChip.SIM2, classIds = setOf(ClassId.CB), search = "2948", fromWall = 10, toWall = 20)
+        assertEquals(spec.copy(chip = FeedChip.ALL, slot = 1), spec.normalized())
+        val plain = FilterSpec(slot = 0, starredOnly = true)
+        assertEquals(plain, plain.normalized())
+        // An old Broadcasts chip adds its classes to the selected classes.
+        assertEquals(
+            setOf(ClassId.SILENT, ClassId.CB, ClassId.CB_SIM),
+            FilterSpec(chip = FeedChip.BROADCASTS, classIds = setOf(ClassId.SILENT)).normalized().classIds,
+        )
+    }
+
+    @Test
+    fun `a filter on delivery reports shows them when the setting hides them`() {
+        assertFalse(FilterSpec(showDeliveryReports = false).toArgs().includeStatus)
+        assertTrue(FilterSpec(showDeliveryReports = false, classIds = setOf(ClassId.STATUS)).toArgs().includeStatus)
+        assertTrue(FilterSpec().toArgs().includeStatus)
+    }
+
+    @Test
     fun `saved-view json ignores unknown fields and tolerates junk`() {
         assertEquals(FilterSpec.DEFAULT, FilterSpec.fromJson(null))
         assertEquals(FilterSpec.DEFAULT, FilterSpec.fromJson(""))

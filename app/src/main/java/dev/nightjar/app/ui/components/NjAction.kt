@@ -7,16 +7,16 @@ import dev.nightjar.app.ui.theme.NjRoles
 /** What Nightjar does with a class of message (redesign 7.1): let it through, hold it, or block it. */
 enum class NjAction { ALLOW, HOLD, BLOCK }
 
-/** Allow = `ok`, Hold = `amb`, Block = `hi` (redesign 7.1). */
+/**
+ * The colour of an action mark: always the main text colour. Allow, Hold and Block are action states, not severities,
+ * so they have no green, amber or red. The icon and the word tell them apart.
+ */
+@Suppress("UNUSED_PARAMETER") // `action` stays for the callers; every action has the same neutral colour.
 internal fun njActionColor(
     roles: NjRoles,
     action: NjAction,
 ): Color =
-    when (action) {
-        NjAction.ALLOW -> roles.ok
-        NjAction.HOLD -> roles.amb
-        NjAction.BLOCK -> roles.hi
-    }
+    roles.tx
 
 /** The label resource of an action. */
 internal fun njActionLabelRes(action: NjAction): Int =

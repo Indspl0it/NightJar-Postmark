@@ -41,10 +41,50 @@ data class ExportCounts(
         }
 }
 
+/** The step of a running export, shown next to the count. */
+enum class ExportStep {
+    PREPARE,
+    WRITE,
+    FINISH,
+}
+
 data class ExportProgress(
     val done: Int,
     val total: Int,
+    val step: ExportStep = ExportStep.WRITE,
 )
+
+/** Why an export did not complete. The screen shows a plain reason; the exception text goes only to the app log. */
+enum class ExportFailure {
+    NO_SPACE,
+    NO_ACCESS,
+    DESTINATION,
+    OTHER,
+}
+
+/**
+ * The result of the last export run. It lives in the UI state, not in a one-shot event, so it is still on screen after a
+ * rotation. [viaShare] tells the screen which path to start again on a retry.
+ */
+sealed interface ExportOutcome {
+    val viaShare: Boolean
+
+    data class Done(
+        val count: Int,
+        val destination: String?,
+        val mime: String,
+        override val viaShare: Boolean,
+    ) : ExportOutcome
+
+    data class Failed(
+        val reason: ExportFailure,
+        override val viaShare: Boolean,
+    ) : ExportOutcome
+
+    data class Cancelled(
+        override val viaShare: Boolean,
+    ) : ExportOutcome
+}
 
 data class ExportUiState(
     val loading: Boolean = true,
@@ -53,6 +93,7 @@ data class ExportUiState(
     val format: ExportFormat = ExportFormat.JSON,
     val options: ExportOptions = ExportOptions(),
     val progress: ExportProgress? = null,
+    val outcome: ExportOutcome? = null,
     val hasFilter: Boolean = false,
     val hasSelection: Boolean = false,
 ) {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,6 +37,7 @@ import dev.nightjar.app.R
 import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 
 /*
  * The parts that the three onboarding screens share: the
@@ -59,8 +59,8 @@ internal fun titleStyle(size: Int): TextStyle =
     )
 
 /**
- * The small step label at the top left. The text is "Step n of 3". Only the style shows it in capitals, so TalkBack reads
- * the sentence-case text. This label is the one TalkBack text for the place in the flow: [StepDots] has no text.
+ * The small step label at the top left. The text is "Step n of 3" in sentence case (the kit has no upper-case label
+ * style). This label is the one TalkBack text for the place in the flow: [StepDots] has no text.
  */
 @Composable
 internal fun StepLabel(
@@ -69,8 +69,8 @@ internal fun StepLabel(
 ) {
     val text = stringResource(R.string.onb_page_indicator, phase.number, OnboardingPhase.COUNT)
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.04.em),
+        text,
+        style = NjType.tag,
         color = NjTheme.roles.mu,
         modifier = modifier.clearAndSetSemantics { contentDescription = text },
     )
@@ -153,7 +153,7 @@ private val GlowRadius = 200.dp
 private val GlowCentre = 60.dp
 
 /**
- * A soft radial glow in [color] behind the top of the screen: the accent on Welcome, the OK green on Ready. The light
+ * A soft radial glow in [color] behind the top of the screen: the accent on Welcome and on Ready. The light
  * theme uses a lower alpha, because the same tint looks stronger on a light background. The glow has no semantics.
  */
 @Composable

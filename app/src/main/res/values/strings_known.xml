@@ -21,7 +21,7 @@
     <string name="known_cancel">Cancel</string>
     <string name="known_added">Added %1$s</string>
     <string name="known_empty_mutes">Nothing is muted.</string>
-    <string name="known_empty_senders">No known senders yet. Mark a sender as expected from a message, or add one here.</string>
+    <string name="known_empty_senders">No known senders. Mark a sender as expected from a message, or add one here.</string>
     <string name="known_remove">Delete</string>
     <string name="known_remove_trust">Delete trust</string>
     <string name="known_scope_class">Type</string>

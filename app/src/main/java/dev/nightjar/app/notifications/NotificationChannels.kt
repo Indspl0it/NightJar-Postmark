@@ -13,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Creates the six channels.
+ * Creates the seven channels of [ChannelId]. Only [ChannelId.THREAT] has high importance; every other channel is silent.
  *
  * Channels are created at first start **and** after the permission grant (AC2): a channel created before the
  * user allows notifications still exists, but re-running is harmless because [NotificationManager.createNotificationChannel]

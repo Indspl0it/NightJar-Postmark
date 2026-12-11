@@ -2,17 +2,25 @@ package dev.nightjar.app.ui.nav
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -22,6 +30,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navOptions
 import dev.nightjar.app.R
 import dev.nightjar.app.feature.detail.MessageDetailScreen
+import dev.nightjar.app.feature.diagnostics.DeviceStatusScreen
 import dev.nightjar.app.feature.export.ExportScreen
 import dev.nightjar.app.feature.export.exportOne
 import dev.nightjar.app.feature.firewall.FirewallScreen
@@ -41,7 +50,12 @@ import dev.nightjar.app.feature.settings.SettingsScreen
 import dev.nightjar.app.feature.shell.AppShellResumeEffect
 import dev.nightjar.app.feature.shell.AppShellViewModel
 import dev.nightjar.app.feature.shell.ShellBanner
+import dev.nightjar.app.ui.components.NjErrorState
+import dev.nightjar.app.ui.components.NjTextButton
+import dev.nightjar.app.ui.theme.NjSpacing
+import dev.nightjar.app.ui.theme.NjTheme
 import dev.nightjar.contract.Severity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -168,6 +182,11 @@ class NightjarScreensImpl
 
         @Composable
         override fun SendingApps(actions: NavActions) = SendingAppsScreen(actions)
+
+        @Composable
+        override fun DeviceStatus(actions: NavActions) {
+            DeviceStatusScreen(onBack = { actions.back() }, onOpenSetup = { actions.open(Route.Onboarding) })
+        }
     }
 
 /**
@@ -196,9 +215,15 @@ fun NightjarAppRoot(
 ) {
     val shell: AppShellViewModel = hiltViewModel()
     val shellState by shell.uiState.collectAsStateWithLifecycle()
-    val startOnboarding = shellState.startOnboarding
+    // The user can choose setup when the settings read does not finish. The choice survives rotation.
+    var setupChosen by rememberSaveable { mutableStateOf(false) }
+    val startOnboarding = shellState.startOnboarding ?: if (setupChosen) true else null
     if (startOnboarding == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        StartRoutePending(
+            failed = shellState.startReadFailed,
+            onRetry = shell::retryStartRoute,
+            onOpenSetup = { setupChosen = true },
+        )
         return
     }
     // The protection banner must re-read the payload state when the app comes back to the
@@ -252,6 +277,66 @@ fun NightjarAppRoot(
         snackbarHostState = snackbar,
     ) {
         NightjarNavHost(navController = nav, startDestination = startDestination, screens = screens)
+    }
+}
+
+/** How long the start route may stay unresolved before the screen offers a next action. */
+private const val START_ROUTE_PATIENCE_MS = 4_000L
+
+/**
+ * The frame shown while the start route is unknown.
+ *
+ * It is the app background only, the same colour as the window behind the first frame, so a normal start shows no
+ * flash and no spinner. The settings read usually ends in a few milliseconds.
+ *
+ * - The read runs for longer than [START_ROUTE_PATIENCE_MS]: the screen says so and offers setup.
+ * - The read [failed]: the screen says so at once, with "Try again" ([onRetry]) first and setup second. A retry
+ *   clears [failed], so the wait starts again from zero.
+ */
+@Composable
+private fun StartRoutePending(
+    failed: Boolean,
+    onRetry: () -> Unit,
+    onOpenSetup: () -> Unit,
+) {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(failed) {
+        slow = false
+        if (!failed) {
+            delay(START_ROUTE_PATIENCE_MS)
+            slow = true
+        }
+    }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(NjTheme.roles.bg)
+                .safeDrawingPadding()
+                .padding(NjSpacing.l),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (failed) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
+            ) {
+                NjErrorState(
+                    title = stringResource(R.string.start_slow_title),
+                    body = stringResource(R.string.nj_pages_start_failed_body),
+                    actionLabel = stringResource(R.string.state_retry),
+                    onAction = onRetry,
+                )
+                NjTextButton(text = stringResource(R.string.start_slow_action), onClick = onOpenSetup)
+            }
+        } else if (slow) {
+            NjErrorState(
+                title = stringResource(R.string.start_slow_title),
+                body = stringResource(R.string.start_slow_body),
+                actionLabel = stringResource(R.string.start_slow_action),
+                onAction = onOpenSetup,
+            )
+        }
     }
 }
 

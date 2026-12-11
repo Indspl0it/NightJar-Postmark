@@ -21,7 +21,7 @@
     <string name="msg_uns_01">NightJar does not support this build yet. The module stopped itself in the phone service. Share diagnostics to help add support.</string>
     <string name="msg_upd_01">The module is newer than the app. Update NightJar to see all details.</string>
     <string name="msg_unknown_subs">your SIMs</string>
-    <string name="msg_empty_01">No hidden messages yet. Most phones receive a few each day from voicemail and the carrier. Run a self-test to check detection.</string>
+    <string name="msg_empty_01">No hidden messages. Most phones receive a few each day from voicemail and the carrier. Run a self-test to check detection.</string>
     <string name="msg_tst_note">The self-test checks detection inside Android. It cannot test messages that the modem handles alone.</string>
     <string name="msg_never">Not seen yet. This type may not have arrived. The modem of your phone may handle it without telling Android.</string>
 
@@ -170,7 +170,7 @@
     <string name="exp_cl_wap_dm">This push message asks the phone to contact a device management server, often the server of your carrier. The server can change settings or install updates.</string>
     <string name="exp_cl_wap_supl">This push message is a location request (SUPL). A location server asks the phone for its position, and the phone shows a notice. This is normal during emergency calls.</string>
     <!-- {anomaly} = anomaly name (anomaly_name_*), e.g. "unknown WSP type". -->
-    <string name="exp_cl_wap_unreadable">NightJar cannot read this push message, because its header is wrong: {anomaly}. Attackers can use damaged push messages to crash a phone. By default, NightJar blocks this type of message.</string>
+    <string name="exp_cl_wap_unreadable">NightJar cannot read this push message, because its header is wrong: {anomaly}. The cause can be a transmission fault or a message made to stop the phone service.</string>
     <!-- {contentType} = WAP content type, e.g. "image/png". -->
     <string name="exp_cl_wap_other">This push message has content type {contentType}. NightJar does not know this content type. Android gives it to the app that registered for that type, if one exists.</string>
     <string name="exp_cl_sim_dd">The protocol identifier of this message is 0x7F, so the phone gives it to the SIM. Carriers use these messages to update the SIM. If you block it, the SIM may not get updates from the carrier.</string>
@@ -200,7 +200,7 @@
     <string name="exp_cl_compressed">The coding scheme shows that the sender compressed the text of this message. Android cannot read compressed text, so the message may show as unreadable text.</string>
     <string name="exp_cl_multipart_incomplete">Some parts of this multipart message did not arrive in 24 hours. Android cannot join the parts, so the message may never show.</string>
     <!-- {anomaly} = anomaly name (anomaly_name_*), e.g. "address cut off". -->
-    <string name="exp_cl_malformed_sms">NightJar cannot read this message, because its format is wrong: {anomaly}. Damaged messages can crash the phone service. By default, NightJar blocks this type of message.</string>
+    <string name="exp_cl_malformed_sms">NightJar cannot read this message, because its format is wrong: {anomaly}. The cause can be a transmission fault or a message made to stop the phone service.</string>
     <!-- {port} = destination port number, e.g. "5505". -->
     <string name="exp_cl_smart">This message has data for the Smart Messaging port {port}. Old phones used these ports for ringtones, logos, pictures and contact cards. Current phones may ignore the data.</string>
     <!-- {port} = destination port number, e.g. "7275". -->
@@ -244,7 +244,7 @@
 
     <!-- {app} = default SMS app name. -->
     <string name="fate_txt_shown">Shown in {app}</string>
-    <string name="fate_txt_app">Delivered to {app}</string>
+    <string name="fate_txt_app">Sent to {app}</string>
     <string name="fate_txt_no_receiver">No app handles it, so Android did not keep it</string>
     <string name="fate_txt_vvm">Sent to the voicemail app</string>
     <string name="fate_txt_carrier">Sent to {app}</string>
@@ -279,7 +279,7 @@
     <string name="severity_info">Normal</string>
     <string name="severity_notable">Unusual</string>
     <string name="severity_suspicious">Suspicious</string>
-    <string name="severity_high">High</string>
+    <string name="severity_high">Threat</string>
 
     <!-- ============================== Class families (grouping) ============================== -->
 
@@ -325,9 +325,9 @@
 
     <!-- ============================== Dialogs ============================== -->
 
-    <string name="dlg_05_title">Block SIM updates?</string>
+    <string name="dlg_05_title">Block SIM updates</string>
     <string name="dlg_05_body">NightJar will block SIM updates from the carrier, for example roaming lists, keys and services. The network still gets a normal confirmation.</string>
-    <string name="dlg_05_confirm">Block</string>
+    <string name="dlg_05_confirm">@string/action_block</string>
     <string name="dlg_05_cancel">Cancel</string>
 
     <string name="dlg_06_confirm">Block anyway</string>
@@ -337,9 +337,9 @@
     <string name="dlg_07_body">A rule cannot block or hold all normal messages. Add a sender, port or text condition.</string>
     <string name="dlg_07_confirm">OK</string>
 
-    <string name="dlg_08_title">Release this message?</string>
+    <string name="dlg_08_title">Release this message</string>
     <string name="dlg_08_body">NightJar sends the message to your messaging app as a new message. Google Messages shows it if it is a normal SMS.</string>
-    <string name="dlg_08_confirm">Release</string>
+    <string name="dlg_08_confirm">@string/action_release</string>
     <string name="dlg_08_cancel">Cancel</string>
 
     <!-- Title is plural: dlg_09_title in plurals.xml. -->
@@ -347,7 +347,7 @@
     <string name="dlg_09_confirm">Delete</string>
     <string name="dlg_09_cancel">Cancel</string>
 
-    <string name="dlg_10_title">Delete all NightJar data?</string>
+    <string name="dlg_10_title">Delete all NightJar data</string>
     <string name="dlg_10_cancel">Cancel</string>
 
     <string name="dlg_11_title">Export includes message text</string>
@@ -355,12 +355,12 @@
     <string name="dlg_11_confirm">Export</string>
     <string name="dlg_11_cancel">Cancel</string>
 
-    <string name="dlg_12_title">Turn on safe mode?</string>
+    <string name="dlg_12_title">Turn on safe mode</string>
     <string name="dlg_12_body">NightJar blocks no messages. NightJar still records them.</string>
     <string name="dlg_12_confirm">Turn on</string>
     <string name="dlg_12_cancel">Cancel</string>
 
-    <string name="dlg_14_title">Restart phone service?</string>
+    <string name="dlg_14_title">Restart phone service</string>
     <string name="dlg_14_body">Calls disconnect. Messages pause for a few seconds.</string>
     <string name="dlg_14_confirm">Restart</string>
     <string name="dlg_14_cancel">Cancel</string>
@@ -372,12 +372,12 @@
     <string name="dlg_16_confirm">Delete</string>
     <string name="dlg_16_cancel">Cancel</string>
 
-    <string name="dlg_17_title">Leave without saving?</string>
+    <string name="dlg_17_title">Leave without saving</string>
     <string name="dlg_17_body">NightJar will not save your changes to this rule.</string>
     <string name="dlg_17_confirm">Leave</string>
     <string name="dlg_17_cancel">Keep editing</string>
 
-    <string name="dlg_18_title">Replace your custom settings?</string>
+    <string name="dlg_18_title">Replace your custom settings</string>
     <string name="dlg_18_body">NightJar will replace your choices for each type. NightJar keeps your custom rules.</string>
     <string name="dlg_18_confirm">Replace</string>
     <string name="dlg_18_cancel">Cancel</string>
@@ -389,13 +389,13 @@
     <string name="dlg_19_cancel">Cancel</string>
 
     <!-- {app} = app label or package name. -->
-    <string name="dlg_21_title">Trust {app}?</string>
+    <string name="dlg_21_title">Trust {app}</string>
     <string name="dlg_21_body">NightJar records background messages from this app as Normal. NightJar never notifies you about them.</string>
     <string name="dlg_21_confirm">Trust</string>
     <string name="dlg_21_cancel">Cancel</string>
 
     <!-- {number} = phone number or sender prefix. -->
-    <string name="dlg_22_title">Mark {number} as expected?</string>
+    <string name="dlg_22_title">Mark {number} as expected</string>
     <string name="dlg_22_body">Future messages from this sender get a lower severity. Select Exact or Prefix below.</string>
     <string name="dlg_22_confirm">Mark</string>
     <string name="dlg_22_cancel">Cancel</string>
@@ -408,12 +408,12 @@
     <string name="dlg_23_confirm">Open settings</string>
     <string name="dlg_23_cancel">Cancel</string>
 
-    <string name="dlg_28_title">Run self-test?</string>
+    <string name="dlg_28_title">Run self-test</string>
     <string name="dlg_28_body">NightJar creates test messages and deletes them at once. The test messages never reach other apps.</string>
     <string name="dlg_28_confirm">Run</string>
     <string name="dlg_28_cancel">Cancel</string>
 
-    <string name="dlg_29_title">Turn off NightJar?</string>
+    <string name="dlg_29_title">Turn off NightJar</string>
     <string name="dlg_29_body">Turn off NightJar in Vector or LSPosed. Then reboot the phone. NightJar keeps your data in the app.</string>
     <string name="dlg_29_confirm">OK</string>
 
@@ -585,20 +585,19 @@
     <string name="home_safe_mode_toggle">Safe mode</string>
     <string name="home_help">Info</string>
     <string name="home_tile_week">This week</string>
-    <string name="home_chip_quarantined">On hold</string>
+    <string name="home_chip_quarantined">@string/outcome_on_hold</string>
 
     <!-- ============================== Messages Messages ============================== -->
 
-    <string name="msgs_search_hint">Sender, text, port or app</string>
     <string name="msgs_filters">Filters</string>
     <string name="msgs_chip_all">All</string>
     <string name="msgs_chip_suspicious">Suspicious</string>
-    <string name="msgs_chip_quarantined">On hold</string>
+    <string name="msgs_chip_quarantined">@string/outcome_on_hold</string>
     <string name="msgs_chip_outgoing">Outgoing</string>
     <string name="msgs_chip_broadcasts">Broadcasts</string>
     <string name="msgs_chip_sim1">SIM 1</string>
     <string name="msgs_chip_sim2">SIM 2</string>
-    <string name="msgs_empty_title">No hidden messages yet</string>
+    <string name="msgs_empty_title">No hidden messages</string>
     <string name="msgs_mark_reviewed">Mark as reviewed</string>
     <string name="msgs_mark_unreviewed">Mark as not reviewed</string>
     <string name="msgs_star">Star</string>
@@ -626,7 +625,7 @@
     <string name="filter_date_7d">Last 7 days</string>
     <string name="filter_date_30d">Last 30 days</string>
     <string name="filter_saved_views">Saved views</string>
-    <string name="filter_no_saved">No saved views yet.</string>
+    <string name="filter_no_saved">No saved views.</string>
     <string name="filter_save_view">Save as view</string>
     <string name="filter_view_name">Name this view</string>
     <string name="filter_advanced">More conditions</string>
@@ -656,7 +655,7 @@
     <string name="detail_links">Linked records</string>
     <string name="detail_siblings">Same detection</string>
     <string name="detail_mark_expected">Mark sender as expected</string>
-    <string name="detail_release">Release</string>
+    <string name="detail_release">@string/action_release</string>
     <string name="detail_release_unavailable">Release is not available yet</string>
     <string name="detail_copy_text">Copy text</string>
     <string name="detail_copy_hex">Copy hex</string>
@@ -665,7 +664,7 @@
     <string name="detail_star">Star</string>
     <string name="detail_export">Export</string>
     <string name="detail_known">Known</string>
-    <string name="detail_on_hold">On hold</string>
+    <string name="detail_on_hold">@string/outcome_on_hold</string>
     <string name="detail_decoded">Decoded fields</string>
     <string name="detail_purge">Android deletes this message on %1$s</string>
     <string name="detail_part_arrival">Part %1$d at %2$s</string>
@@ -773,16 +772,16 @@
     <string name="home_chart_title">Hidden messages per day</string>
     <string name="home_stat_hidden">Hidden</string>
     <string name="home_stat_suspicious">Suspicious</string>
-    <string name="home_stat_on_hold">On hold</string>
-    <string name="home_stat_blocked">Blocked</string>
+    <string name="home_stat_on_hold">@string/outcome_on_hold</string>
+    <string name="home_stat_blocked">@string/outcome_blocked</string>
     <string name="home_attention_view_all">View all</string>
-    <string name="home_action_release">Release</string>
+    <string name="home_action_release">@string/action_release</string>
     <string name="home_action_block_similar">Block similar</string>
 
     <!-- Messages. -->
     <string name="msg_group_today">Today</string>
     <string name="msg_group_yesterday">Yesterday</string>
-    <string name="msg_badge_blocked">Blocked</string>
+    <string name="msg_badge_blocked">@string/outcome_blocked</string>
 
     <!-- Message detail. -->
     <string name="detail_evidence">Evidence</string>
@@ -813,7 +812,7 @@
     <string name="dlg_03_title">Reboot to activate</string>
     <string name="generic_no_sender">unknown sender</string>
     <string name="generic_unknown">unknown</string>
-    <string name="health_selftest_none">No self-test result yet.</string>
+    <string name="health_selftest_none">No self-test result.</string>
     <string name="health_unknown">unknown</string>
     <string name="home_attention_on_hold_body">NightJar holds this message until you release or block it.</string>
     <string name="home_chart_hint">Select a day to filter</string>
@@ -828,7 +827,7 @@
     <string name="msg_fw_01">NightJar cannot block messages on this build. NightJar still records them.</string>
     <string name="msg_sm_01">Safe mode is on. NightJar does not block messages. NightJar still records them.</string>
     <string name="notif_action_mute">Mute 1 hour</string>
-    <string name="notif_action_release">Release</string>
+    <string name="notif_action_release">@string/action_release</string>
     <string name="notif_action_review">Review</string>
     <string name="notif_action_rule">Block similar</string>
     <string name="notif_action_trust">Trust app</string>
@@ -849,7 +848,7 @@
     <string name="reason_hidden_data">This message is for an app. It has no text.</string>
     <string name="reason_injected">An app added this message to your messages.</string>
     <string name="reason_location">This message asks your phone for its location.</string>
-    <string name="reason_malformed">This message has a damaged header. Attackers use damaged headers to crash phones.</string>
+    <string name="reason_malformed">This message has a damaged header. The cause can be a transmission fault or a message made to stop the phone service.</string>
     <string name="reason_nobody_handles">Nothing on your phone receives this message.</string>
     <string name="reason_settings_push">This message tries to change your network settings.</string>
     <string name="reason_silent">Your phone receives this message but shows nothing.</string>
@@ -860,4 +859,8 @@
     <string name="selftest_optional_title">Optional self-test</string>
     <string name="settings_notify_digest">Digest</string>
     <string name="settings_notify_firewall">Blocking activity</string>
+    <string name="outcome_shown">Shown</string>
+    <string name="outcome_on_hold">On hold</string>
+    <string name="outcome_blocked">Blocked</string>
+    <string name="action_release">Release</string>
 </resources>

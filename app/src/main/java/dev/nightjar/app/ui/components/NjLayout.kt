@@ -2,7 +2,6 @@ package dev.nightjar.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -37,9 +38,11 @@ import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjStatus
 import dev.nightjar.app.ui.theme.NjTheme
-import dev.nightjar.app.ui.theme.NjVerdict
 
-/** Small section label above a [NjGroup] or [NjCard]. [trailing] is an optional action such as "See all". */
+/**
+ * Section label above a [NjGroup] or [NjCard]: 14 sp medium, sentence case, in the main text colour. [trailing] is an
+ * optional action such as "See all". [NjSectionLabel] has a plain aside or an accent link at the end.
+ */
 @Suppress("ComposableLambdaParameterNaming") // An optional trailing slot, not the main content. Callers pass it by name.
 @Composable
 fun NjSectionHeader(
@@ -48,13 +51,13 @@ fun NjSectionHeader(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = NjSpacing.xs, top = NjSpacing.s),
+        modifier = modifier.fillMaxWidth().heightIn(min = 24.dp).padding(start = NjSpacing.xs, top = NjSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = NjTheme.roles.tx,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         trailing?.invoke()
@@ -62,14 +65,15 @@ fun NjSectionHeader(
 }
 
 /**
- * Rounded surface (24 dp, colour `s1`). Content is padded by [padding] (16 dp by default); pass 0.dp
- * when the card holds [NjListRow]s (see [NjGroup]). With [onClick] the whole card is clickable.
+ * Rounded tonal surface: 26 dp corners, `s1` on a screen and `s2` inside a sheet, no outline and no shadow. Content is
+ * padded by [padding] (16 dp by default); pass 0.dp when the card holds [NjListRow]s (see [NjGroup]). With [onClick] the
+ * whole card is clickable. A card colour never carries a severity. Do not put a card inside a card.
  */
 @Composable
 fun NjCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    container: androidx.compose.ui.graphics.Color = NjTheme.roles.s1,
+    container: androidx.compose.ui.graphics.Color = njCardColor(),
     padding: Dp = NjSpacing.m,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -83,7 +87,11 @@ fun NjCard(
     }
 }
 
-/** A card of rows with hairline dividers between them. Put [NjListRow]/[NjSwitchRow]/[NjChoiceRow] children inside. */
+/**
+ * A group of rows on one surface with 26 dp corners. Put [NjListRow]/[NjSwitchRow]/[NjChoiceRow] children inside, with a
+ * [NjRowDivider] between two rows: it is the 2 dp gap of a grouped list. For a list of items use [NjGroupedList], which
+ * also gives each item its 6 dp inner corners.
+ */
 @Composable
 fun NjGroup(
     modifier: Modifier = Modifier,
@@ -92,18 +100,19 @@ fun NjGroup(
     NjCard(modifier = modifier, padding = 0.dp, content = content)
 }
 
-/** Hairline between rows inside a [NjGroup]; indented so it starts under the text, not the icon. */
+/**
+ * The gap between two rows inside a [NjGroup]: 2 dp across the full width in the colour behind the group, so the rows
+ * read as separate filled items. It is not a line.
+ */
 @Composable
 fun NjRowDivider(modifier: Modifier = Modifier) {
-    HorizontalDivider(
-        modifier = modifier.padding(horizontal = NjSpacing.m),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-    )
+    HorizontalDivider(modifier = modifier, thickness = NjSpacing.groupGap, color = njPageColor())
 }
 
 /**
- * Slim inline message: icon, up to two lines of text and an optional text action. Never a block; use it for the global
- * protection banner and for in-screen notes. Text should say something once: pass either [text] alone or a short
+ * Slim inline message on `s2` (`s3` inside a sheet) with 16 dp corners: a neutral icon, the text and an optional text
+ * action in the accent. It never has a severity colour: [kind] changes the icon shape and the weight of the text only.
+ * Use it for the global protection banner and for in-screen notes. Text should say something once: pass either [text] alone or a short
  * [title] plus a [text] that does not repeat it.
  */
 @Composable
@@ -115,12 +124,8 @@ fun NjInfoBanner(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    val tone =
-        when (kind) {
-            NjBannerKind.INFO -> NjTheme.colors.of(NjVerdict.INFO)
-            NjBannerKind.WARN -> NjTheme.colors.of(NjStatus.DEGRADED)
-            NjBannerKind.ERROR -> NjTheme.colors.of(NjVerdict.SUSPICIOUS)
-        }
+    val roles = NjTheme.roles
+    val calm = kind == NjBannerKind.INFO
     val icon =
         when (kind) {
             NjBannerKind.INFO -> NjIcons.Info
@@ -131,42 +136,48 @@ fun NjInfoBanner(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(NjShape.chip)
-                .background(tone.container)
-                .heightIn(min = 40.dp)
-                .padding(start = NjSpacing.m - 2.dp, end = NjSpacing.xs, top = NjSpacing.xs, bottom = NjSpacing.xs),
+                .clip(NjShape.listTile)
+                .background(if (LocalNjInSheet.current) roles.s3 else roles.s2)
+                .heightIn(min = 48.dp)
+                .padding(start = NjSpacing.rowGap, end = NjSpacing.s, top = NjSpacing.xs, bottom = NjSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = tone.accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(NjSpacing.s))
-            Column(Modifier.padding(vertical = NjSpacing.xs)) {
+            Icon(icon, contentDescription = null, tint = if (calm) roles.mu else roles.tx, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(NjSpacing.sm))
+            Column(Modifier.padding(vertical = NjSpacing.s)) {
                 if (title != null) {
-                    Text(title, style = MaterialTheme.typography.labelLarge, color = tone.content, maxLines = 1)
+                    Text(title, style = MaterialTheme.typography.labelLarge, color = roles.tx)
                 }
                 Text(
                     text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tone.content,
-                    maxLines = 2,
+                    style =
+                        if (title == null && !calm) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                    color = if (title == null) roles.tx else roles.mu,
+                    maxLines = BANNER_MAX_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(actionLabel, color = tone.accent, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(actionLabel, color = roles.acc, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
     }
 }
 
+/** A banner is a short note: it shows up to this many lines of its text. */
+private const val BANNER_MAX_LINES = 4
+
 /**
- * The state card at the top of Home: round icon, [title], one line of [body] and, when something needs fixing, a single
- * action button ([actionLabel] + [onAction]). Colours come from [status]. [body] is dropped when it repeats [title].
+ * The header card of a screen that has a state: a 48 dp badge, [title] in 22 sp medium, a short [body] and, when
+ * something needs fixing, a single action button ([actionLabel] + [onAction]) in the accent. The card is always `s1`.
+ * Only the badge shows [status]: green for protected, amber for degraded, neutral for inactive. It is the one severity
+ * mark of its screen. [body] is dropped when it repeats [title]. The card does not animate.
  */
 @Suppress("ComposableLambdaParameterNaming") // An optional extra slot, not the main content. Callers pass it by name.
 @Composable
@@ -180,7 +191,13 @@ fun NjStatusHero(
     onClick: (() -> Unit)? = null,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val tone = NjTheme.colors.of(status)
+    val roles = NjTheme.roles
+    val kind =
+        when (status) {
+            NjStatus.PROTECTED -> NjVerdictKind.OK
+            NjStatus.DEGRADED -> NjVerdictKind.WARN
+            NjStatus.INACTIVE -> NjVerdictKind.NONE
+        }
     val icon =
         if (status == NjStatus.PROTECTED) {
             NjIcons.Shield
@@ -190,27 +207,22 @@ fun NjStatusHero(
             NjIcons.Warning
         }
     val secondary = body?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) }
-    NjCard(modifier = modifier, onClick = onClick, container = tone.container, padding = NjSpacing.l - 4.dp) {
+    NjCard(modifier = modifier, onClick = onClick, padding = NjSpacing.cardPadding) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(56.dp).clip(CircleShape).background(tone.accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = tone.accent, modifier = Modifier.size(30.dp))
-            }
-            Spacer(Modifier.width(NjSpacing.m))
+            NjSeverityBadge(kind = kind, icon = icon)
+            Spacer(Modifier.width(NjSpacing.rowGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(NjSpacing.xs)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = tone.content,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = roles.tx,
                     modifier = Modifier.semantics { heading() },
                 )
                 if (secondary != null) {
                     Text(
                         secondary,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = tone.content,
+                        color = roles.mu,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -218,25 +230,19 @@ fun NjStatusHero(
             }
         }
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(NjSpacing.m))
-            androidx.compose.material3.Button(
-                onClick = onAction,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                colors =
-                    androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = tone.accent,
-                        contentColor = tone.container,
-                    ),
-            ) { Text(actionLabel) }
+            Spacer(Modifier.height(NjSpacing.rowGap))
+            NjPrimaryButton(text = actionLabel, onClick = onAction, modifier = Modifier.fillMaxWidth())
         }
         extra?.invoke(this)
     }
 }
 
 /**
- * Empty or "nothing here" state: the bird artwork (or a custom [icon]), [title], [body] and one button. Give the button
+ * Empty or "nothing here" state for a whole screen: the bird artwork (or a custom [icon]), [title], [body] and one
+ * button. For an empty block inside a screen use the one-line [NjEmptyLine]. Give the button
  * with [actionLabel] and [onAction], or pass a custom [action] composable. Always give the user a next step in the
- * button or in [body].
+ * button or in [body]. [spoken] is a longer explanation that only the screen reader gets: it is not drawn, so the
+ * screen keeps short labels.
  */
 @Suppress("ComposableLambdaParameterNaming") // An optional action slot, not the main content. Callers pass it by name.
 @Composable
@@ -244,6 +250,7 @@ fun NjEmptyState(
     title: String,
     modifier: Modifier = Modifier,
     body: String? = null,
+    spoken: String? = null,
     icon: ImageVector? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
@@ -260,7 +267,7 @@ fun NjEmptyState(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = NjTheme.roles.mu,
+                tint = NjTheme.roles.tx3,
                 modifier = Modifier.size(40.dp),
             )
         }
@@ -269,7 +276,11 @@ fun NjEmptyState(
             style = MaterialTheme.typography.titleLarge,
             color = NjTheme.roles.tx,
             textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
+            modifier =
+                Modifier.semantics {
+                    heading()
+                    if (spoken != null) contentDescription = "$title. $spoken"
+                },
         )
         if (body != null) {
             Text(
@@ -286,3 +297,14 @@ fun NjEmptyState(
         }
     }
 }
+
+/**
+ * The width of the app window. In split screen this is the width of the part that the app has, so a layout that
+ * compares it with a limit also adapts there.
+ */
+@Composable
+fun windowWidth(): Dp =
+    with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width
+            .toDp()
+    }

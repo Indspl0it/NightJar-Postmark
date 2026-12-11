@@ -1,3 +1,6 @@
+// The file is named for the screen it holds; HeaderCallbacks is only a helper type of it.
+@file:Suppress("MatchingDeclarationName")
+
 package dev.nightjar.app.feature.messages
 
 import androidx.activity.compose.BackHandler
@@ -5,46 +8,41 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,28 +55,22 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,38 +79,34 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import dev.nightjar.app.R
 import dev.nightjar.app.core.security.NumberDisplay
 import dev.nightjar.app.core.settings.ThemeMode
-import dev.nightjar.app.data.model.FeedChip
+import dev.nightjar.app.data.model.FilterSpec
 import dev.nightjar.app.data.model.MessageListItem
-import dev.nightjar.app.domain.ClassRegistry
-import dev.nightjar.app.feature.detail.DetailIcons
-import dev.nightjar.app.feature.detail.releaseFailureRes
 import dev.nightjar.app.feature.rules.showLatestSnackbar
 import dev.nightjar.app.ui.components.LocalNjBottomInset
 import dev.nightjar.app.ui.components.NjCaption
 import dev.nightjar.app.ui.components.NjCollapsedTitle
 import dev.nightjar.app.ui.components.NjDialog
 import dev.nightjar.app.ui.components.NjEmptyState
-import dev.nightjar.app.ui.components.NjFilterChips
 import dev.nightjar.app.ui.components.NjIcons
-import dev.nightjar.app.ui.components.NjLargeTitle
 import dev.nightjar.app.ui.components.NjLineIcons
-import dev.nightjar.app.ui.components.NjOption
+import dev.nightjar.app.ui.components.NjMenuItem
+import dev.nightjar.app.ui.components.NjOverflowMenu
 import dev.nightjar.app.ui.components.NjSearchField
 import dev.nightjar.app.ui.components.NjShimmerCard
-import dev.nightjar.app.ui.components.NjSwipeRow
-import dev.nightjar.app.ui.components.NjTonalButton
-import dev.nightjar.app.ui.components.NjTopBarHeight
+import dev.nightjar.app.ui.components.NjSnackbarHost
 import dev.nightjar.app.ui.components.currentNjMotion
-import dev.nightjar.app.ui.components.rememberNjTitleCollapsed
-import dev.nightjar.app.ui.components.typeIconFor
-import dev.nightjar.app.ui.text.LocalStrings
 import dev.nightjar.app.ui.theme.LocalNjMotionPrefs
 import dev.nightjar.app.ui.theme.NjMotion
 import dev.nightjar.app.ui.theme.NjShape
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
-import dev.nightjar.app.ui.theme.SeverityTokens
+import dev.nightjar.app.ui.time.LocalNjTime
+import dev.nightjar.app.ui.time.NJ_PREVIEW_NOW_MS
+import dev.nightjar.app.ui.time.NjPreviewTime
+import dev.nightjar.app.ui.time.NjTimeSource
+import dev.nightjar.app.ui.time.rememberNjToday
 import dev.nightjar.contract.ClassId
 import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Fate
@@ -126,13 +114,14 @@ import dev.nightjar.contract.Severity
 import dev.nightjar.contract.Verdict
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-
-/** The chip key of "Delivery reports". The other chips use the wire name of their [FeedChip]. */
-private const val CHIP_REPORTS = "REPORTS"
+import java.util.Locale
 
 /** Corner radius of a day group (redesign 7.2: list group 22 dp). */
 internal val GroupRadius = 22.dp
+
+/** The height of the Filter button, and the space between it and the floating bar or the edge of the screen. */
+private val FabHeight = 56.dp
+private val FabGap = 16.dp
 
 /**
  * The filter sheet is presented here, over the feed, not as a navigation destination.
@@ -155,7 +144,8 @@ fun MessagesScreen(
     val heldItems = viewModel.held.collectAsLazyPagingItems()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
-    var showFilter by remember { mutableStateOf(false) }
+    // Saved, so the sheet stays open across a rotation.
+    var showFilter by rememberSaveable { mutableStateOf(false) }
     // The Home search button asks for the focus in the search field one time. It is not asked again after the
     // user comes back from a message.
     var searchFocusPending by rememberSaveable { mutableStateOf(focusSearch) }
@@ -168,16 +158,19 @@ fun MessagesScreen(
             MessagesMessage.SWIPE_DISABLED to stringResource(R.string.msgs_swipe_disabled),
             MessagesMessage.FAILED to stringResource(R.string.change_failed),
             MessagesMessage.RELEASED to stringResource(R.string.detail_released),
-            MessagesMessage.RELEASE_UNAVAILABLE to stringResource(R.string.detail_release_unavailable),
             MessagesMessage.HELD_BLOCKED to stringResource(R.string.msgs_held_blocked),
         ),
     )
     val undo by rememberUpdatedState(stringResource(R.string.action_undo))
     val openRule by rememberUpdatedState(onOpenRule)
 
-    BackHandler(enabled = state.selection.isNotEmpty()) {
+    BackHandler(enabled = state.selecting) {
         viewModel.onAction(MessagesAction.ClearSelection)
     }
+    // A relative date filter ("Today", "This week") counts local days. The ViewModel gets the date, the time zone
+    // and the first day of the week of the screen, also after midnight and after a change of the time zone.
+    val calendar = rememberFeedCalendar()
+    LaunchedEffect(viewModel, calendar) { viewModel.onAction(MessagesAction.SetCalendar(calendar)) }
     // Snackbars run in their own coroutine: `showSnackbar` suspends until it is dismissed (4 s for Short), and the
     // collector used to wait for it, so a row tap behind a snackbar was queued for seconds.
     val scope = rememberCoroutineScope()
@@ -205,8 +198,9 @@ fun MessagesScreen(
                     openRule(event.messageId)
                 }
 
+                // The text is read when the event comes, so it has the language of this moment.
                 is MessagesEvent.ReleaseFailed -> {
-                    scope.showLatestSnackbar(snackbar, resources.getString(releaseFailureRes(event.code)))
+                    scope.showLatestSnackbar(snackbar, resources.getString(event.text))
                 }
             }
         }
@@ -225,10 +219,8 @@ fun MessagesScreen(
         refreshState = items.loadState.refresh,
         appendLoading = items.loadState.append is LoadState.Loading,
         snackbar = snackbar,
-        onChip = { chip -> viewModel.onAction(MessagesAction.SelectChip(chip)) },
-        onToggleReports = { viewModel.onAction(MessagesAction.ToggleReports) },
-        onClearFates = { viewModel.onAction(MessagesAction.ClearFates) },
-        onClearAttention = { viewModel.onAction(MessagesAction.ClearAttention) },
+        onQuick = { chip -> viewModel.onAction(MessagesAction.SelectQuick(chip)) },
+        onRemoveFilter = { filter -> viewModel.onAction(MessagesAction.RemoveFilter(filter)) },
         onSearch = { query -> viewModel.onAction(MessagesAction.Search(query)) },
         onOpenFilters = { showFilter = true },
         // Navigation is not an event: going through the ViewModel's channel put the tap behind the snackbar queue
@@ -257,6 +249,8 @@ fun MessagesScreen(
             viewModel.exportFilter()
             onExport()
         },
+        onStartSelection = { viewModel.onAction(MessagesAction.StartSelection) },
+        onMarkAllReviewed = { viewModel.onAction(MessagesAction.MarkAllReviewed) },
         detailPane = detailPane,
         focusSearch = searchFocusPending,
         onSearchFocused = { searchFocusPending = false },
@@ -280,7 +274,18 @@ fun MessagesScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The actions of the part above the list: the search bar, its menu, the chips and the count line. */
+internal class HeaderCallbacks(
+    val onSearch: (String) -> Unit,
+    val onQuick: (QuickChip) -> Unit,
+    val onRemoveFilter: (ActiveFilter) -> Unit,
+    val onClearFilters: () -> Unit,
+    val onExportFilter: () -> Unit,
+    val onStartSelection: () -> Unit,
+    val onMarkAllReviewed: () -> Unit,
+    val onSearchFocused: () -> Unit,
+)
+
 @Composable
 fun MessagesContent(
     state: MessagesUiState,
@@ -289,10 +294,8 @@ fun MessagesContent(
     refreshState: LoadState,
     appendLoading: Boolean,
     snackbar: SnackbarHostState,
-    onChip: (FeedChip) -> Unit,
-    onToggleReports: () -> Unit,
-    onClearFates: () -> Unit,
-    onClearAttention: () -> Unit,
+    onQuick: (QuickChip) -> Unit,
+    onRemoveFilter: (ActiveFilter) -> Unit,
     onSearch: (String) -> Unit,
     onOpenFilters: () -> Unit,
     onClickRow: (MessageListItem) -> Unit,
@@ -311,6 +314,10 @@ fun MessagesContent(
     onExportFilter: () -> Unit = {},
     onSelectAll: () -> Unit = {},
     onInvertSelection: () -> Unit = {},
+    /** "Select" of the menu. */
+    onStartSelection: () -> Unit = {},
+    /** "Mark all reviewed" of the menu. */
+    onMarkAllReviewed: () -> Unit = {},
     focusSearch: Boolean = false,
     onSearchFocused: () -> Unit = {},
     onClosePane: () -> Unit = {},
@@ -320,7 +327,7 @@ fun MessagesContent(
     onBlockHeld: (MessageListItem) -> Unit = {},
     detailPane: @Composable (messageId: Long, onClose: () -> Unit) -> Unit,
 ) {
-    val selecting = state.selection.isNotEmpty()
+    val selecting = state.selecting
     val heldRows = HeldRows(held, onShowHeldIndex, onRelease, onBlockHeld)
     val selection =
         SelectionCallbacks(
@@ -333,25 +340,41 @@ fun MessagesContent(
             onInvert = onInvertSelection,
             onClear = onClearSelection,
         )
-    val headerActions: @Composable RowScope.() -> Unit = {
-        if (selecting) {
-            SelectionActions(selection)
-        } else {
-            IconButtonWithBadge(
-                count = state.activeFilterCount,
-                label = stringResource(R.string.msgs_filters),
-                onClick = onOpenFilters,
-                icon = NjIcons.Tune,
-            )
-            IconButton(onClick = onExportFilter) {
-                Icon(DetailIcons.Share, contentDescription = stringResource(R.string.msgs_export))
-            }
-        }
+    val header =
+        HeaderCallbacks(
+            onSearch = onSearch,
+            onQuick = onQuick,
+            onRemoveFilter = onRemoveFilter,
+            onClearFilters = onClearFilters,
+            onExportFilter = onExportFilter,
+            onStartSelection = onStartSelection,
+            onMarkAllReviewed = onMarkAllReviewed,
+            onSearchFocused = onSearchFocused,
+        )
+    // The list of one pane or of the list side of two panes. Only the tap on a row and the marked row differ.
+    val feed: @Composable (onClick: (MessageListItem) -> Unit, pinnedId: Long?) -> Unit = { onClick, pinnedId ->
+        Feed(
+            state = state,
+            rows = rows,
+            onShowIndex = onShowIndex,
+            refreshState = refreshState,
+            appendLoading = appendLoading,
+            callbacks = RowCallbacks(onClick, onLongClickRow, onLongClickRow, onToggleReviewed, onSwipeLeft),
+            header = header,
+            onRetry = onRetry,
+            onOpenFilters = onOpenFilters,
+            selection = selection,
+            pinnedId = pinnedId,
+            focusSearch = focusSearch,
+            heldRows = heldRows,
+            // The button hides while a snackbar shows, so it never covers the Undo action of the snackbar.
+            showFilterButton = snackbar.currentSnackbarData == null,
+        )
     }
     Scaffold(
         containerColor = NjTheme.roles.bg,
         // Above the floating bar, like every other snackbar of the shell.
-        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = LocalNjBottomInset.current)) },
+        snackbarHost = { NjSnackbarHost(snackbar, Modifier.padding(bottom = LocalNjBottomInset.current)) },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             // The branch is chosen on width alone: the old `selectedRowId != null` guard was never true because the
@@ -359,33 +382,7 @@ fun MessagesContent(
             val twoPane = maxWidth >= 840.dp
             if (twoPane) {
                 Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(0.38f)) {
-                        Feed(
-                            state = state,
-                            rows = rows,
-                            onShowIndex = onShowIndex,
-                            refreshState = refreshState,
-                            appendLoading = appendLoading,
-                            onChip = onChip,
-                            onToggleReports = onToggleReports,
-                            onClearFates = onClearFates,
-                            onClearAttention = onClearAttention,
-                            onClickRow = { row -> onPinRow(row) },
-                            onSelectRow = { row -> onLongClickRow(row) },
-                            onToggleReviewed = onToggleReviewed,
-                            onSwipeLeft = onSwipeLeft,
-                            onClearFilters = onClearFilters,
-                            onRetry = onRetry,
-                            onLongClickRow = onLongClickRow,
-                            onSearch = onSearch,
-                            selection = selection,
-                            content = headerActions,
-                            focusSearch = focusSearch,
-                            onSearchFocused = onSearchFocused,
-                            pinnedId = state.selectedRowId,
-                            heldRows = heldRows,
-                        )
-                    }
+                    Box(Modifier.weight(0.38f)) { feed(onPinRow, state.selectedRowId) }
                     Box(Modifier.weight(0.62f)) {
                         val pinned = state.selectedRowId
                         if (pinned != null) {
@@ -395,77 +392,262 @@ fun MessagesContent(
                         } else {
                             NjEmptyState(
                                 title = stringResource(R.string.msgs_detail_empty_title),
-                                body = stringResource(R.string.msgs_detail_empty_body),
+                                spoken = stringResource(R.string.msgs_detail_empty_body),
                             )
                         }
                     }
                 }
             } else {
-                Feed(
-                    state = state,
-                    rows = rows,
-                    onShowIndex = onShowIndex,
-                    refreshState = refreshState,
-                    appendLoading = appendLoading,
-                    onChip = onChip,
-                    onToggleReports = onToggleReports,
-                    onClearFates = onClearFates,
-                    onClearAttention = onClearAttention,
-                    onClickRow = onClickRow,
-                    onSelectRow = onLongClickRow,
-                    onToggleReviewed = onToggleReviewed,
-                    onSwipeLeft = onSwipeLeft,
-                    onClearFilters = onClearFilters,
-                    onRetry = onRetry,
-                    onLongClickRow = onLongClickRow,
-                    onSearch = onSearch,
-                    selection = selection,
-                    content = headerActions,
-                    focusSearch = focusSearch,
-                    onSearchFocused = onSearchFocused,
-                    heldRows = heldRows,
+                feed(onClickRow, null)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the part above the list
+
+/**
+ * The part above the list. It does not scroll, so the search, the chips and the count stay in view. While the user
+ * selects, the selection bar and the select-all line replace it.
+ */
+@Composable
+private fun FeedHeader(
+    state: MessagesUiState,
+    header: HeaderCallbacks,
+    selection: SelectionCallbacks,
+    focusSearch: Boolean,
+) {
+    Column(Modifier.fillMaxWidth().background(NjTheme.roles.bg)) {
+        if (state.selecting) {
+            NjCollapsedTitle(
+                title = pluralStringResource(R.plurals.msgs_selected, state.selection.size, state.selection.size),
+                collapsed = true,
+                onBack = selection.onClear,
+                // A close icon ends the selection. A back arrow means "go to the previous screen".
+                backIcon = NjIcons.Close,
+                backLabel = stringResource(R.string.trusted_clear),
+                actions = { SelectionActions(selection) },
+            )
+            SelectAllRow(state.selection.size, state.total, selection)
+        } else {
+            SearchBar(state.query, header, focusSearch)
+            when (val chips = remember(state.spec) { chipRowOf(state.spec) }) {
+                is ChipRow.Quick -> QuickChips(chips.selected, state.counts, header.onQuick)
+                is ChipRow.Active -> ActiveChips(chips.filters, state.spec, header.onRemoveFilter)
+                ChipRow.None -> Unit
+            }
+            countSummaryOf(state.spec, state.total, state.counts.all)?.let { summary ->
+                CountLineRow(summary, canClear = hasFilters(state.spec), onClearFilters = header.onClearFilters)
+            }
+        }
+    }
+}
+
+/**
+ * The search bar: the field, and the menu with the actions of the list at its end. While the field has the focus or
+ * a text, a back arrow at its start closes the search. [focusSearch] asks for the focus one time (the search button
+ * of Home).
+ */
+@Composable
+private fun SearchBar(
+    query: String,
+    header: HeaderCallbacks,
+    focusSearch: Boolean,
+) {
+    val focusManager = LocalFocusManager.current
+    val searchFocus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val active = focused || query.isNotEmpty()
+    val close = {
+        header.onSearch("")
+        focusManager.clearFocus()
+    }
+    // System Back closes the search before it leaves the screen.
+    BackHandler(enabled = active, onBack = close)
+    NjSearchField(
+        value = query,
+        onValueChange = header.onSearch,
+        placeholder = stringResource(R.string.ml_search_bar),
+        modifier =
+            Modifier
+                .padding(horizontal = NjSpacing.m)
+                .padding(top = NjSpacing.s, bottom = NjSpacing.xs)
+                .focusRequester(searchFocus)
+                .onFocusChanged { focused = it.isFocused },
+        leading =
+            if (active) {
+                {
+                    IconButton(onClick = close) {
+                        Icon(NjIcons.Back, contentDescription = stringResource(R.string.ml_search_close))
+                    }
+                }
+            } else {
+                null
+            },
+        trailing = { ListMenu(header) },
+    )
+    if (focusSearch) {
+        // Opened from the Home search button. The field is on screen now, so it can take the focus.
+        LaunchedEffect(Unit) {
+            runCatching { searchFocus.requestFocus() }
+            header.onSearchFocused()
+        }
+    }
+}
+
+/** The menu of the search bar: the actions on the whole list. Each item closes the menu, then runs. */
+@Composable
+private fun ListMenu(header: HeaderCallbacks) {
+    NjOverflowMenu(contentDescription = stringResource(R.string.action_more)) { close -> ListMenuItems(header, close) }
+}
+
+/** The items of [ListMenu]. [close] closes the menu. */
+@Composable
+private fun ListMenuItems(
+    header: HeaderCallbacks,
+    close: () -> Unit,
+) {
+    NjMenuItem(
+        text = stringResource(R.string.msgs_export),
+        icon = NjLineIcons.Export,
+        onClick = {
+            close()
+            header.onExportFilter()
+        },
+    )
+    NjMenuItem(
+        text = stringResource(R.string.ml_menu_select),
+        icon = NjLineIcons.SelectAll,
+        onClick = {
+            close()
+            header.onStartSelection()
+        },
+    )
+    NjMenuItem(
+        text = stringResource(R.string.ml_menu_mark_all),
+        icon = NjLineIcons.Reviewed,
+        onClick = {
+            close()
+            header.onMarkAllReviewed()
+        },
+    )
+}
+
+/** The quick chips with their counts. One is always selected; a tap replaces the filter with that chip. */
+@Composable
+private fun QuickChips(
+    selected: QuickChip,
+    counts: QuickCounts,
+    onQuick: (QuickChip) -> Unit,
+) {
+    val group = stringResource(R.string.ml_quick_chips_cd)
+    ChipScroller(Modifier.selectableGroup().semantics { contentDescription = group }) {
+        QuickChip.entries.forEach { chip ->
+            val label = stringResource(quickLabel(chip))
+            val count = quickCount(chip, counts)
+            FilterChipItem(
+                label = label,
+                selected = chip == selected,
+                kind = ChipKind.CHOICE,
+                onClick = { onQuick(chip) },
+                count = count?.toString(),
+                spoken =
+                    if (count != null) {
+                        stringResource(R.string.ml_quick_count_cd, label, pluralStringResource(R.plurals.msgs_count, count, count))
+                    } else {
+                        null
+                    },
+            )
+        }
+    }
+}
+
+private fun quickLabel(chip: QuickChip): Int =
+    when (chip) {
+        QuickChip.ALL -> R.string.msgs_chip_all
+        QuickChip.THREATS -> R.string.ml_quick_threats
+        QuickChip.ON_HOLD -> R.string.outcome_on_hold
+        QuickChip.BLOCKED -> R.string.outcome_blocked
+        QuickChip.REPORTS -> R.string.ml_quick_reports
+    }
+
+/** The count on [chip]; null for "Reports" (it has no count) and while a count is not known. */
+private fun quickCount(
+    chip: QuickChip,
+    counts: QuickCounts,
+): Int? =
+    when (chip) {
+        QuickChip.ALL -> counts.all
+        QuickChip.THREATS -> counts.threats
+        QuickChip.ON_HOLD -> counts.onHold
+        QuickChip.BLOCKED -> counts.blocked
+        QuickChip.REPORTS -> null
+    }
+
+/** One chip for each condition of the filter. A tap on a chip removes its condition. */
+@Composable
+private fun ActiveChips(
+    filters: List<ActiveFilter>,
+    spec: FilterSpec,
+    onRemove: (ActiveFilter) -> Unit,
+) {
+    val calendar = rememberFeedCalendar()
+    val group = stringResource(R.string.ml_chips_cd)
+    val remove = stringResource(R.string.msgs_remove_filter)
+    ChipScroller(Modifier.semantics { contentDescription = group }) {
+        filters.forEach { filter ->
+            key(filter.key) {
+                FilterChipItem(
+                    label = activeFilterLabel(filter, spec, calendar),
+                    selected = true,
+                    kind = ChipKind.REMOVE,
+                    onClick = { onRemove(filter) },
+                    actionLabel = remove,
                 )
             }
         }
     }
 }
 
-/** The active-filter chips and the count line above the feed rows. */
-private fun LazyListScope.feedSummaryItems(
-    state: MessagesUiState,
-    onClearFates: () -> Unit,
-    onClearAttention: () -> Unit,
-    onClearFilters: () -> Unit,
+/** One line of chips that scrolls sideways when the chips are wider than the screen. */
+@Composable
+private fun ChipScroller(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
-    if (state.spec.fates.isNotEmpty() || state.spec.attentionOnly) {
-        item(key = "active-filters", contentType = "chips") {
-            ActiveFilters(state, onClearFates, onClearAttention)
-        }
-    }
-    countLine(state.total, state.spec)?.let { line ->
-        item(key = "count", contentType = "caption") { CountLineRow(line, onClearFilters) }
+    Row(
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = NjSpacing.m),
+        horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        content()
     }
 }
 
-/** "10 messages · 1 filter on" with a Clear button on the right while filters are on. */
+/** "2 of 7 messages · Clear", or "3 results" for a search. "Clear" shows only while the filter has a condition. */
 @Composable
 private fun CountLineRow(
-    line: CountLine,
+    summary: CountSummary,
+    canClear: Boolean,
     onClearFilters: () -> Unit,
 ) {
-    val messages = pluralStringResource(R.plurals.msgs_count, line.messages, line.messages)
     val text =
-        if (line.canClear) {
-            "$messages · ${pluralStringResource(R.plurals.msgs_filters_on, line.filters, line.filters)}"
-        } else {
-            messages
+        when (summary) {
+            is CountSummary.Filtered -> pluralStringResource(R.plurals.ml_of_count, summary.all, summary.shown, summary.all)
+            is CountSummary.Results -> pluralStringResource(R.plurals.ml_results, summary.shown, summary.shown)
         }
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = NjSpacing.m + NjSpacing.xs, end = NjSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NjCaption(text = text, modifier = Modifier.weight(1f).padding(vertical = NjSpacing.s))
-        if (line.canClear) {
+        NjCaption(text = text, modifier = Modifier.weight(1f, fill = false).padding(vertical = NjSpacing.s))
+        if (canClear) {
+            Text(
+                text = "·",
+                style = MaterialTheme.typography.bodySmall,
+                color = NjTheme.roles.mu,
+                modifier = Modifier.padding(start = NjSpacing.s).clearAndSetSemantics {},
+            )
             TextButton(onClick = onClearFilters) {
                 Text(stringResource(R.string.msgs_filters_clear), color = NjTheme.roles.acc)
             }
@@ -473,30 +655,58 @@ private fun CountLineRow(
     }
 }
 
-/** The search field. [focusSearch] asks for the focus one time (: the Home search button). */
-private fun LazyListScope.searchItem(
-    query: String,
-    onSearch: (String) -> Unit,
-    focusSearch: Boolean,
-    onSearchFocused: () -> Unit,
+/**
+ * The Filter button above the floating bar, at the end side. The badge is the number of conditions of the filter,
+ * and the spoken text says it.
+ */
+@Composable
+private fun FilterButton(
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    item(key = "search", contentType = "search") {
-        val searchFocus = remember { FocusRequester() }
-        NjSearchField(
-            value = query,
-            onValueChange = onSearch,
-            placeholder = stringResource(R.string.msgs_search_hint),
-            modifier = Modifier.padding(horizontal = NjSpacing.m, vertical = NjSpacing.s).focusRequester(searchFocus),
+    val roles = NjTheme.roles
+    val label = stringResource(R.string.ml_fab_filter)
+    val description =
+        if (count > 0) "$label, ${pluralStringResource(R.plurals.filter_active_count, count, count)}" else label
+    Row(
+        modifier =
+            modifier
+                .clip(NjShape.pill)
+                .background(roles.acc)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description }
+                .heightIn(min = FabHeight)
+                .padding(horizontal = NjSpacing.m + NjSpacing.xs, vertical = NjSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
+    ) {
+        Icon(NjIcons.Tune, contentDescription = null, tint = roles.onAcc, modifier = Modifier.size(20.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = roles.onAcc,
+            maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics {},
         )
-        if (focusSearch) {
-            // Opened from the Home search button. The field is on screen now, so it can take the focus.
-            LaunchedEffect(Unit) {
-                runCatching { searchFocus.requestFocus() }
-                onSearchFocused()
+        if (count > 0) {
+            Box(
+                modifier = Modifier.sizeIn(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape).background(roles.onAcc),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = NjType.mono,
+                    color = roles.acc,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp).clearAndSetSemantics {},
+                )
             }
         }
     }
 }
+
+// ------------------------------------------------------------------ the list
 
 /**
  * The feed when it shows no rows, or when the load failed: shimmer while loading, the error with Retry, no match for
@@ -504,12 +714,13 @@ private fun LazyListScope.searchItem(
  */
 private fun LazyListScope.feedStateItems(
     refreshState: LoadState,
-    filtered: Boolean,
+    spec: FilterSpec,
     onRetry: () -> Unit,
     onClearFilters: () -> Unit,
+    onClearSearch: () -> Unit,
 ) {
-    when {
-        refreshState is LoadState.Loading -> {
+    when (refreshState) {
+        is LoadState.Loading -> {
             repeat(SHIMMER_ROWS) { index ->
                 item(key = "shimmer-$index", contentType = "shimmer") {
                     NjShimmerCard(Modifier.padding(horizontal = NjSpacing.m, vertical = NjSpacing.xs))
@@ -517,42 +728,15 @@ private fun LazyListScope.feedStateItems(
             }
         }
 
-        refreshState is LoadState.Error -> {
-            item(key = "load-failed", contentType = "state") {
-                NjEmptyState(
-                    title = stringResource(R.string.state_error_title),
-                    body = stringResource(R.string.state_retry),
-                    icon = NjIcons.Warning,
-                    action = {
-                        NjTonalButton(text = stringResource(R.string.action_retry), onClick = onRetry)
-                    },
-                )
-            }
-        }
-
-        filtered -> {
-            item(key = "empty-filter", contentType = "state") {
-                NjEmptyState(
-                    title = stringResource(R.string.state_empty_filter),
-                    body =
-                        stringResource(
-                            R.string.state_empty_filter_body,
-                            stringResource(R.string.action_clear_filters),
-                        ),
-                    action = {
-                        NjTonalButton(text = stringResource(R.string.action_clear_filters), onClick = onClearFilters)
-                    },
-                )
-            }
+        is LoadState.Error -> {
+            item(key = "load-failed", contentType = "state") { FeedErrorState(onRetry) }
         }
 
         else -> {
-            item(key = "empty", contentType = "state") {
-                NjEmptyState(
-                    title = stringResource(R.string.msgs_empty_title),
-                    body = stringResource(R.string.msg_empty_01),
-                    icon = NjIcons.Inbox,
-                )
+            // One empty state per filter: it names what the filter shows and gives the next action.
+            val kind = feedEmptyKindOf(spec)
+            item(key = "empty-$kind", contentType = "state") {
+                FeedEmptyState(kind, onClearFilters = onClearFilters, onClearSearch = onClearSearch)
             }
         }
     }
@@ -569,29 +753,18 @@ private fun Feed(
     onShowIndex: (Int) -> Unit,
     refreshState: LoadState,
     appendLoading: Boolean,
-    onChip: (FeedChip) -> Unit,
-    onToggleReports: () -> Unit,
-    onClearFates: () -> Unit,
-    onClearAttention: () -> Unit,
-    onClickRow: (MessageListItem) -> Unit,
-    onSelectRow: (MessageListItem) -> Unit,
-    onToggleReviewed: (MessageListItem) -> Unit,
-    onSwipeLeft: (MessageListItem) -> Unit,
-    onClearFilters: () -> Unit,
+    callbacks: RowCallbacks,
+    header: HeaderCallbacks,
     onRetry: () -> Unit,
-    onLongClickRow: (MessageListItem) -> Unit,
-    onSearch: (String) -> Unit,
+    onOpenFilters: () -> Unit,
     selection: SelectionCallbacks,
-    pinnedId: Long? = null,
-    focusSearch: Boolean = false,
-    onSearchFocused: () -> Unit = {},
-    heldRows: HeldRows = HeldRows(),
-    /** The header actions (filter, export, more), in the large title and in the collapsed bar. */
-    content: @Composable RowScope.() -> Unit,
+    pinnedId: Long?,
+    focusSearch: Boolean,
+    heldRows: HeldRows,
+    showFilterButton: Boolean,
 ) {
     val listState = rememberLazyListState()
-    val titleCollapsed by rememberNjTitleCollapsed(listState)
-    val selecting = state.selection.isNotEmpty()
+    val selecting = state.selecting
     val prefs = LocalNjMotionPrefs.current
     val motion = currentNjMotion()
     val animate = prefs.listAnimations && motion.enabled
@@ -599,12 +772,12 @@ private fun Feed(
     val seen = remember { HashSet<String>() }
     // In the unfiltered view the held rows move to "Waiting for you"; the day groups leave them out.
     val waiting = showsWaitingSection(state.spec, state.quarantineCount) && heldRows.rows.isNotEmpty()
-    val entries = remember(rows, waiting) { buildFeedEntries(rows, skip = { row -> waiting && isHeld(row) }) }
+    // The time zone and "today" come from the composition, not from the device: a preview gives a fixed time. The
+    // zone is a key of the day groups, and "today" is state that changes at midnight, so no header stays on an old day.
+    val zone = LocalNjTime.current.zone
+    val today = rememberNjToday()
+    val entries = remember(rows, waiting, zone) { buildFeedEntries(rows, zone, skip = { row -> waiting && isHeld(row) }) }
     val display = NumberDisplay.forSetting(state.maskNumbers)
-    val screenTitle = stringResource(R.string.screen_s03)
-    // The collapsed title bar lies over the list; a day header that sticks at the top moves below it.
-    val barShown = selecting || titleCollapsed
-    val barPx = with(LocalDensity.current) { NjTopBarHeight.roundToPx() }
     val clickLabels =
         RowClickLabels(
             open = stringResource(R.string.msgs_open),
@@ -612,119 +785,98 @@ private fun Feed(
             selectedState = stringResource(R.string.select_selected),
             notSelectedState = stringResource(R.string.select_not_selected),
         )
-    val callbacks = RowCallbacks(onClickRow, onSelectRow, onLongClickRow, onToggleReviewed, onSwipeLeft)
+    // The space under the floating bar of the shell. It is 0 beside the navigation rail and above the keyboard.
+    val barInset = LocalNjBottomInset.current
+    // The Filter button is not there while the user selects: the selection has its own actions.
+    val filterButton = !selecting && showFilterButton
+    // The last row, the empty state and the load mark end above the floating bar and above the Filter button.
+    val listEnd = NjSpacing.l + barInset + if (selecting) 0.dp else FabHeight + FabGap
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = NjSpacing.l + LocalNjBottomInset.current),
-        ) {
-            // The large title, search, chips and the count line cannot be used while the user selects. The
-            // selection bar and the select-all line replace them.
-            if (selecting) {
-                selectAllItem(state.selection.size, state.total, selection)
-            } else {
-                item(key = "title", contentType = "title") {
-                    NjLargeTitle(title = screenTitle, actions = content, modifier = Modifier.padding(top = NjSpacing.s))
+        Column(Modifier.fillMaxSize()) {
+            FeedHeader(state, header, selection, focusSearch)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = listEnd),
+            ) {
+                if (waiting) {
+                    waitingItems(
+                        count = state.quarantineCount,
+                        held = heldRows,
+                        state = state,
+                        display = display,
+                        haptics = prefs.haptics,
+                        clickLabels = clickLabels,
+                        callbacks = callbacks,
+                    )
                 }
-                searchItem(state.query, onSearch, focusSearch, onSearchFocused)
-                item(key = "chips", contentType = "chips") { Chips(state, onChip, onToggleReports) }
-                feedSummaryItems(state, onClearFates, onClearAttention, onClearFilters)
-            }
-            if (waiting) {
-                waitingItems(
-                    count = state.quarantineCount,
-                    held = heldRows,
-                    state = state,
-                    display = display,
-                    haptics = prefs.haptics,
-                    clickLabels = clickLabels,
-                    callbacks = callbacks,
-                )
-            }
-            when {
-                rows.isEmpty() || refreshState is LoadState.Error -> {
-                    feedStateItems(refreshState, filtered = !state.spec.isDefault, onRetry, onClearFilters)
-                }
+                when {
+                    rows.isEmpty() || refreshState is LoadState.Error -> {
+                        feedStateItems(
+                            refreshState = refreshState,
+                            spec = state.spec,
+                            onRetry = onRetry,
+                            onClearFilters = header.onClearFilters,
+                            onClearSearch = { header.onSearch("") },
+                        )
+                    }
 
-                else -> {
-                    entries.forEachIndexed { index, entry ->
-                        when (entry) {
-                            is FeedEntry.Day -> {
-                                stickyHeader(key = entry.key, contentType = "day") {
-                                    DayHeader(
-                                        day = entry.day,
-                                        modifier =
-                                            Modifier.offset {
-                                                // Placement only: no item moves, the header draws below the bar.
-                                                val placed =
-                                                    listState.layoutInfo.visibleItemsInfo
-                                                        .firstOrNull { it.key == entry.key }
-                                                        ?.offset ?: barPx
-                                                IntOffset(0, if (barShown) (barPx - placed).coerceAtLeast(0) else 0)
-                                            },
-                                    )
+                    else -> {
+                        entries.forEachIndexed { index, entry ->
+                            when (entry) {
+                                is FeedEntry.Day -> {
+                                    stickyHeader(key = entry.key, contentType = "day") { DayHeader(entry.day, today) }
                                 }
-                            }
 
-                            is FeedEntry.Message -> {
-                                item(key = entry.key, contentType = "message") {
-                                    onShowIndex(entry.sourceIndex)
-                                    val row = entry.row
-                                    // Only the first items of the list stagger; later items enter with no delay.
-                                    val enterIndex = if (index < NjMotion.STAGGER_MAX_ITEMS) index else 0
-                                    val placement = Modifier.feedPlacement(this, animate)
-                                    FeedRow(
-                                        entry = entry,
-                                        position = groupPosition(entries, index),
-                                        query = state.spec.search,
-                                        selecting = selecting,
-                                        selected = row.id in state.selection,
-                                        current = row.id == pinnedId,
-                                        display = display,
-                                        haptics = prefs.haptics,
-                                        // No swipe in selection mode; a sent message or a delivery report has no
-                                        // "Block" and no review action.
-                                        swipeEnabled = canSwipe(row, selecting),
-                                        clickLabels = clickLabels,
-                                        onOpenReport = { report -> callbacks.openReport(report, selecting) },
-                                        onClick = { callbacks.click(row, selecting) },
-                                        onLongClick = { callbacks.longClick(row, selecting) },
-                                        onToggleReviewed = { onToggleReviewed(row) },
-                                        onSwipeLeft = { onSwipeLeft(row) },
-                                        heldActions = heldActions(row, selecting, heldRows),
-                                        modifier = placement.enterAnimation(entry.key, enterIndex, seen, animate, motion),
-                                    )
+                                is FeedEntry.Message -> {
+                                    item(key = entry.key, contentType = "message") {
+                                        onShowIndex(entry.sourceIndex)
+                                        val row = entry.row
+                                        // Only the first items of the list stagger; later items enter with no delay.
+                                        val enterIndex = if (index < NjMotion.STAGGER_MAX_ITEMS) index else 0
+                                        val placement = Modifier.feedPlacement(this, animate)
+                                        FeedRow(
+                                            entry = entry,
+                                            position = groupPosition(entries, index),
+                                            query = state.spec.search,
+                                            selecting = selecting,
+                                            selected = row.id in state.selection,
+                                            current = row.id == pinnedId,
+                                            display = display,
+                                            haptics = prefs.haptics,
+                                            // No swipe in selection mode; a sent message or a delivery report has no
+                                            // "Block" and no review action.
+                                            swipeEnabled = canSwipe(row, selecting),
+                                            clickLabels = clickLabels,
+                                            onOpenReport = { report -> callbacks.openReport(report, selecting) },
+                                            onClick = { callbacks.click(row, selecting) },
+                                            onLongClick = { callbacks.longClick(row, selecting) },
+                                            onToggleReviewed = { callbacks.onToggleReviewed(row) },
+                                            onSwipeLeft = { callbacks.onSwipeLeft(row) },
+                                            heldActions = heldActions(row, selecting, heldRows),
+                                            modifier = placement.enterAnimation(entry.key, enterIndex, seen, animate, motion),
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (appendLoading) {
-                        item(key = "append", contentType = "append") {
-                            Box(Modifier.fillMaxWidth().padding(NjSpacing.m), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        if (appendLoading) {
+                            item(key = "append", contentType = "append") {
+                                Box(Modifier.fillMaxWidth().padding(NjSpacing.m), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        if (selecting || titleCollapsed) {
-            NjCollapsedTitle(
-                title =
-                    if (selecting) {
-                        pluralStringResource(R.plurals.msgs_selected, state.selection.size, state.selection.size)
-                    } else {
-                        screenTitle
-                    },
-                collapsed = true,
-                onBack = if (selecting) selection.onClear else null,
-                // A close icon ends the selection. A back arrow means "go to the previous screen".
-                backIcon = NjIcons.Close,
-                backLabel = stringResource(R.string.trusted_clear),
-                actions = content,
-                modifier = Modifier.background(NjTheme.roles.bg),
+        if (filterButton) {
+            FilterButton(
+                count = state.activeFilterCount,
+                onClick = onOpenFilters,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = NjSpacing.m, bottom = barInset + FabGap),
             )
         }
     }
@@ -768,104 +920,38 @@ private fun Modifier.enterAnimation(
         }
     }
 
-@Composable
-private fun Chips(
-    state: MessagesUiState,
-    onChip: (FeedChip) -> Unit,
-    onToggleReports: () -> Unit,
-) {
-    val quarantined =
-        if (state.quarantineCount > 0) {
-            stringResource(R.string.msgs_chip_count, stringResource(R.string.msgs_chip_quarantined), state.quarantineCount)
-        } else {
-            stringResource(R.string.msgs_chip_quarantined)
-        }
-    val feedLabels =
-        mapOf(
-            FeedChip.ALL to stringResource(R.string.msgs_chip_all),
-            FeedChip.SUSPICIOUS to stringResource(R.string.msgs_chip_suspicious),
-            FeedChip.QUARANTINED to quarantined,
-            FeedChip.OUTGOING to stringResource(R.string.msgs_chip_outgoing),
-            FeedChip.BROADCASTS to stringResource(R.string.msgs_chip_broadcasts),
-            FeedChip.SIM1 to stringResource(R.string.msgs_chip_sim1),
-            FeedChip.SIM2 to stringResource(R.string.msgs_chip_sim2),
-        )
-    val reportsLabel = stringResource(R.string.msg_x_chip_reports)
-    val options =
-        buildList {
-            FEED_CHIPS.forEach { chip ->
-                add(NjOption(chip.wire, feedLabels.getValue(chip)))
-                // "Delivery reports" is a toggle and sits after "On hold".
-                if (chip == FeedChip.QUARANTINED) add(NjOption(CHIP_REPORTS, reportsLabel))
-            }
-        }
-    val selected =
-        buildSet {
-            add(state.spec.chip.wire)
-            if (state.spec.showDeliveryReports) add(CHIP_REPORTS)
-        }
-    NjFilterChips(
-        options = options,
-        selected = selected,
-        onToggle = { key -> if (key == CHIP_REPORTS) onToggleReports() else onChip(FeedChip.from(key)) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = NjSpacing.m, vertical = NjSpacing.xs),
-    )
-}
-
-/** Removable chips for the conditions that Home sets and the chip row cannot show: "Blocked" and "Needs attention". */
-@Composable
-private fun ActiveFilters(
-    state: MessagesUiState,
-    onClearFates: () -> Unit,
-    onClearAttention: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = NjSpacing.m, vertical = NjSpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-    ) {
-        if (state.spec.fates.isNotEmpty()) {
-            RemovableChip(stringResource(R.string.home_stat_blocked), onClearFates)
-        }
-        if (state.spec.attentionOnly) {
-            RemovableChip(stringResource(R.string.home_needs_attention), onClearAttention)
-        }
-    }
-}
-
-/** A filter condition as a chip; a tap removes it. The close icon tells TalkBack what the tap does. */
-@Composable
-internal fun RemovableChip(
-    label: String,
-    onRemove: () -> Unit,
-) {
-    InputChip(
-        selected = true,
-        onClick = onRemove,
-        label = { Text(label, maxLines = 1) },
-        trailingIcon = {
-            Icon(NjIcons.Close, contentDescription = stringResource(R.string.msgs_remove_filter), modifier = Modifier.size(18.dp))
-        },
-        shape = NjShape.chip,
-    )
-}
-
-/** The day header. It sticks to the top while the rows of its day scroll under it. */
+/**
+ * The day header. It sticks to the top while the rows of its day scroll under it. [today] is the local date of this
+ * moment from the caller ([rememberNjToday]): "Today" and "Yesterday" follow it, also across midnight.
+ */
 @Composable
 private fun DayHeader(
     day: LocalDate,
+    today: LocalDate,
     modifier: Modifier = Modifier,
 ) {
-    val today = LocalDate.now()
+    val locale = LocalConfiguration.current.locales[0]
     val label =
         when (day) {
-            today -> stringResource(R.string.msg_group_today)
-            today.minusDays(1) -> stringResource(R.string.msg_group_yesterday)
-            else -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(day)
+            today -> {
+                stringResource(R.string.msg_group_today)
+            }
+
+            today.minusDays(1) -> {
+                stringResource(R.string.msg_group_yesterday)
+            }
+
+            // "Thu 10 Dec". A day of another year shows its year.
+            else -> {
+                val pattern = if (day.year == today.year) "EEE d MMM" else "EEE d MMM yyyy"
+                remember(day, pattern, locale) { DateTimeFormatter.ofPattern(pattern, locale).format(day) }
+            }
         }
     Text(
-        text = label.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = NjTheme.roles.mu,
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = NjTheme.roles.tx,
         modifier =
             modifier
                 .fillMaxWidth()
@@ -875,42 +961,14 @@ private fun DayHeader(
     )
 }
 
-/** The filter button, with the number of active conditions as a badge and in the description (05). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun IconButtonWithBadge(
-    count: Int,
-    label: String,
-    onClick: () -> Unit,
-    icon: ImageVector,
-) {
-    val description =
-        if (count > 0) {
-            "$label, ${pluralStringResource(R.plurals.filter_active_count, count, count)}"
-        } else {
-            label
-        }
-    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) {
-        BadgedBox(
-            badge = {
-                if (count > 0) {
-                    // A neutral badge. Amber is only for messages that wait for the user.
-                    Badge(containerColor = NjTheme.roles.mu, contentColor = NjTheme.roles.bg) { Text(count.toString()) }
-                }
-            },
-        ) {
-            Icon(icon, contentDescription = null)
-        }
-    }
-}
-
 // ------------------------------------------------------------------ previews
 
 private const val PREVIEW_DAY_MINUTES = 24L * 60
 
-/** Synthetic rows for the previews. The number is not real. */
+/** Synthetic rows for the previews, [minutesAgo] before the fixed [nowMs]. The number is not real. */
 private fun previewRow(
     id: Long,
+    nowMs: Long,
     minutesAgo: Long,
     classId: ClassId,
     title: String,
@@ -920,7 +978,7 @@ private fun previewRow(
 ) = MessageListItem(
     id = id,
     eventId = "preview-$id",
-    receivedAtWall = System.currentTimeMillis() - minutesAgo * 60_000,
+    receivedAtWall = nowMs - minutesAgo * 60_000,
     classId = classId,
     severity = severity,
     title = title,
@@ -943,12 +1001,18 @@ private fun previewRow(
     relatedMessageId = null,
 )
 
-private fun previewRows(): List<MessageListItem> =
+/**
+ * The preview rows, counted back from [nowMs]. The default is the fixed time of the previews, so the rows, their
+ * clock times and their day groups are the same in every render. Show them with the same "now"
+ * (the `time` of [MessagesPreviewContent], by default [NjPreviewTime]).
+ */
+internal fun previewRows(nowMs: Long = NJ_PREVIEW_NOW_MS): List<MessageListItem> =
     listOf(
         // Messages from the network with the actions of the Recommended preset: it holds a phone unlock message,
         // notifies about a silent SMS and blocks a malformed WAP push, a silent location request and a settings push.
         previewRow(
             1,
+            nowMs,
             5,
             ClassId.ME_DEPERSO,
             "Phone unlock message (de-personalization)",
@@ -956,48 +1020,117 @@ private fun previewRows(): List<MessageListItem> =
             quarantined = true,
             fate = Fate.QUARANTINED,
         ),
-        previewRow(2, 12, ClassId.WAP_UNREADABLE, "Malformed WAP push: WSP header length is wrong", Severity.HIGH, fate = Fate.BLOCKED),
-        previewRow(3, 20, ClassId.SILENT, "Silent SMS (Type 0)", Severity.SUSPICIOUS),
-        previewRow(4, 40, ClassId.WAP_SUPL, "Silent location request", Severity.SUSPICIOUS, fate = Fate.BLOCKED),
-        previewRow(5, 50, ClassId.WAP_MMS, "MMS notification"),
-        previewRow(6, PREVIEW_DAY_MINUTES + 30, ClassId.WAP_CP, "Settings push (APN or proxy)", Severity.SUSPICIOUS, fate = Fate.BLOCKED),
+        previewRow(
+            2,
+            nowMs,
+            12,
+            ClassId.WAP_UNREADABLE,
+            "Malformed WAP push: WSP header length is wrong",
+            Severity.HIGH,
+            fate = Fate.BLOCKED,
+        ),
+        previewRow(3, nowMs, 20, ClassId.SILENT, "Silent SMS (Type 0)", Severity.SUSPICIOUS),
+        previewRow(4, nowMs, 40, ClassId.WAP_SUPL, "Silent location request", Severity.SUSPICIOUS, fate = Fate.BLOCKED),
+        previewRow(5, nowMs, 50, ClassId.WAP_MMS, "MMS notification"),
+        previewRow(
+            6,
+            nowMs,
+            PREVIEW_DAY_MINUTES + 30,
+            ClassId.WAP_CP,
+            "Settings push (APN or proxy)",
+            Severity.SUSPICIOUS,
+            fate = Fate.BLOCKED,
+        ),
     )
 
+/** The counts of the quick chips for the fixed rows [rows], as the database counts them for the real screen. */
+internal fun quickCountsOf(rows: List<MessageListItem>): QuickCounts =
+    QuickCounts(
+        all = rows.size,
+        threats = rows.count { it.severity == Severity.SUSPICIOUS || it.severity == Severity.HIGH },
+        onHold = rows.count(::isHeld),
+        blocked = rows.count { it.fate in outcomeFates(RowFate.BLOCKED) },
+    )
+
+/**
+ * The stateless Messages screen with fixed rows, for previews and screenshot tests. "Now" and the time zone are fixed
+ * too ([time], a fixed instant and zone), so "Today", "Yesterday" and the clock times do not change from one render
+ * to the next. The rows must be counted back from the "now" of [time] ([previewRows]).
+ *
+ * [rows] are the rows that [spec] shows, and [allRows] the rows of the list with no filter: the quick chips and the
+ * count line count them. [selectionMode] is the state after "Select" of the menu. [bottomInset] is the height of the
+ * floating bar of the shell; the default is the screen with no bar.
+ */
 @Composable
-private fun MessagesPreviewContent(
+internal fun MessagesPreviewContent(
     rows: List<MessageListItem>,
     selection: Set<Long> = emptySet(),
+    spec: FilterSpec = FilterSpec(),
+    refreshState: LoadState = LoadState.NotLoading(false),
+    time: NjTimeSource = NjPreviewTime,
+    allRows: List<MessageListItem> = rows,
+    selectionMode: Boolean = false,
+    bottomInset: Dp = 0.dp,
 ) {
-    MessagesContent(
-        state = MessagesUiState(total = rows.size, quarantineCount = rows.count(::isHeld), selection = selection),
-        rows = rows,
-        held = rows.filter(::isHeld),
-        onShowIndex = {},
-        refreshState = LoadState.NotLoading(false),
-        appendLoading = false,
-        snackbar = SnackbarHostState(),
-        onChip = {},
-        onToggleReports = {},
-        onClearFates = {},
-        onClearAttention = {},
-        onSearch = {},
-        onOpenFilters = {},
-        onClickRow = {},
-        onLongClickRow = {},
-        onPinRow = {},
-        onToggleReviewed = {},
-        onSwipeLeft = {},
-        onClearFilters = {},
-        onRetry = {},
-        onClearSelection = {},
-        onMarkReviewed = {},
-        onMarkUnreviewed = {},
-        onStar = {},
-        onDelete = {},
-        onExport = {},
-        detailPane = { _, _ -> },
-    )
+    CompositionLocalProvider(LocalNjTime provides time, LocalNjBottomInset provides bottomInset) {
+        MessagesContent(
+            state =
+                MessagesUiState(
+                    spec = spec,
+                    query = spec.search.orEmpty(),
+                    total = rows.size,
+                    quarantineCount = allRows.count(::isHeld),
+                    selection = selection,
+                    selectionMode = selectionMode,
+                    activeFilterCount = filterBadgeCount(spec),
+                    // The counts are not known before the first load ends.
+                    counts = if (refreshState is LoadState.NotLoading) quickCountsOf(allRows) else QuickCounts(),
+                ),
+            rows = rows,
+            held = allRows.filter(::isHeld),
+            onShowIndex = {},
+            refreshState = refreshState,
+            appendLoading = false,
+            snackbar = SnackbarHostState(),
+            onQuick = {},
+            onRemoveFilter = {},
+            onSearch = {},
+            onOpenFilters = {},
+            onClickRow = {},
+            onLongClickRow = {},
+            onPinRow = {},
+            onToggleReviewed = {},
+            onSwipeLeft = {},
+            onClearFilters = {},
+            onRetry = {},
+            onClearSelection = {},
+            onMarkReviewed = {},
+            onMarkUnreviewed = {},
+            onStar = {},
+            onDelete = {},
+            onExport = {},
+            detailPane = { _, _ -> },
+        )
+    }
 }
+
+/**
+ * The items of the menu of the search bar on the menu colour, for a preview and a screenshot test. The real menu is a
+ * window at the menu button.
+ */
+@Composable
+internal fun ListMenuPreviewContent() {
+    val none = {}
+    val header = HeaderCallbacks({}, {}, {}, none, none, none, none, none)
+    Column(Modifier.widthIn(min = MenuPreviewWidth).clip(NjShape.listTile).background(NjTheme.roles.s3)) {
+        ListMenuItems(header, close = none)
+    }
+}
+
+private val MenuPreviewWidth = 224.dp
+
+/** The calendar of a preview: the day and the zone of [time], with the week of the United States (Sunday first). */
+internal fun previewCalendar(time: NjTimeSource = NjPreviewTime): FeedCalendar = FeedCalendar.of(time.clock.now(), time.zone, Locale.US)
 
 @Preview(name = "messages dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable

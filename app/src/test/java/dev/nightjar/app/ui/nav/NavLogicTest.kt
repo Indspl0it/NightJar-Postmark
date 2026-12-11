@@ -13,6 +13,7 @@ import dev.nightjar.app.ui.theme.NjSurfaceMode
 import dev.nightjar.app.ui.theme.njRoles
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -37,6 +38,7 @@ class NavLogicTest {
             Route.Logs to TopDestination.SETTINGS,
             Route.AuditHistory to TopDestination.SETTINGS,
             Route.SendingApps to TopDestination.SETTINGS,
+            Route.DeviceStatus to TopDestination.SETTINGS,
         )
 
     @Test
@@ -130,12 +132,13 @@ class NavLogicTest {
 
     @Test
     fun `bar colours come from the NightJar roles`() {
-        // Card colour, thin outline, accent pill at 14 %.
+        // Glass surface with no visible outline, an accent pill mixed into the glass, accent for the selected tab.
         val roles = njRoles(NjSurfaceMode.DARK, NjAccent.NIGHT_BLUE.dark)
         val colors = njGlassBarColors(roles)
-        assertEquals(roles.s1, colors.container)
-        assertEquals(roles.line, colors.border)
-        assertEquals(roles.acc.copy(alpha = 0.14f), colors.pill)
+        assertEquals(roles.glass, colors.container)
+        assertEquals(roles.glass, colors.border)
+        assertNotEquals(roles.glass, colors.pill)
+        assertEquals(roles.acc, colors.selectedContent)
         assertEquals(roles.mu, colors.content)
     }
 

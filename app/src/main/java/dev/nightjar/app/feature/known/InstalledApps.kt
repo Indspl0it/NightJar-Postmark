@@ -5,11 +5,13 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -123,17 +125,21 @@ internal fun rememberAppVisual(packageName: String): AppVisual {
     return visual
 }
 
-/** The app icon, drawn alone. A package without an icon keeps the space, so the rows align. */
+/**
+ * The app icon, drawn alone. A package without an icon keeps the space, so the rows align. [fallback] draws in that
+ * space when the icon is missing: an app that is not installed any more, or an icon that is not decoded yet.
+ */
 @Composable
 internal fun AppIcon(
     icon: ImageBitmap?,
     modifier: Modifier = Modifier,
     size: Dp = APP_ICON_SIZE,
+    fallback: (@Composable () -> Unit)? = null,
 ) {
-    if (icon == null) {
-        Spacer(modifier.size(size))
-    } else {
-        Image(bitmap = icon, contentDescription = null, modifier = modifier.size(size))
+    when {
+        icon != null -> Image(bitmap = icon, contentDescription = null, modifier = modifier.size(size))
+        fallback != null -> Box(modifier.size(size), contentAlignment = Alignment.Center) { fallback() }
+        else -> Spacer(modifier.size(size))
     }
 }
 

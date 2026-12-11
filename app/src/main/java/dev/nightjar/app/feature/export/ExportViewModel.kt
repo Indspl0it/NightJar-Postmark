@@ -149,6 +149,8 @@ class ExportViewModel
         /** SAF export: the document is written straight to the picked [uri]. */
         fun exportTo(uri: Uri) {
             runExport(
+                viaShare = false,
+                destination = uri.toString(),
                 open = {
                     val stream =
                         context.contentResolver.openOutputStream(uri)
@@ -166,6 +168,8 @@ class ExportViewModel
             val dir = File(context.cacheDir, "exports")
             val file = File(dir, exportFileName(state.value.format, clock.now()))
             runExport(
+                viaShare = true,
+                destination = null,
                 open = {
                     // The previous share file was already handed out; it holds message data, so it goes now.
                     dir.listFiles()?.forEach { old -> old.delete() }
@@ -182,7 +186,25 @@ class ExportViewModel
             job = null
         }
 
+        /** Removes the result card of the last run. */
+        fun dismissOutcome() {
+            mutable.update { it.copy(outcome = null) }
+        }
+
+        /** Maps an exception to a reason the screen can state. The exception text itself goes only to the app log. */
+        private fun failureOf(e: Exception): ExportFailure {
+            val errno = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<android.system.ErrnoException>().firstOrNull()?.errno
+            return when {
+                errno == android.system.OsConstants.ENOSPC || errno == android.system.OsConstants.EDQUOT -> ExportFailure.NO_SPACE
+                e is SecurityException || errno == android.system.OsConstants.EACCES -> ExportFailure.NO_ACCESS
+                e is java.io.FileNotFoundException -> ExportFailure.DESTINATION
+                else -> ExportFailure.OTHER
+            }
+        }
+
         private fun runExport(
+            viaShare: Boolean,
+            destination: String?,
             open: () -> BufferedWriter,
             terminal: (Int) -> ExportEvent,
             cleanup: () -> Unit,
@@ -196,7 +218,9 @@ class ExportViewModel
                     // The decoded tree is JSON-only and needs the raw PDU.
                     includeTree = snapshot.options.includeTree && format == ExportFormat.JSON && snapshot.options.showsRawPdu,
                 )
-            mutable.update { it.copy(progress = ExportProgress(0, snapshot.counts.of(scope))) }
+            mutable.update {
+                it.copy(progress = ExportProgress(0, snapshot.counts.of(scope), ExportStep.PREPARE), outcome = null)
+            }
             job =
                 viewModelScope.launch(Dispatchers.IO) {
                     var count = 0
@@ -206,7 +230,7 @@ class ExportViewModel
                         // The counts on screen are from when it opened; new messages may have arrived since.
                         var total =
                             if (selection != null) selection.size else runCatching { messages.count(spec) }.getOrDefault(0)
-                        mutable.update { it.copy(progress = ExportProgress(0, total)) }
+                        mutable.update { it.copy(progress = ExportProgress(0, total, ExportStep.PREPARE)) }
                         open().use { out ->
                             val writer =
                                 exportWriter(format, out, options, clock.now(), dev.nightjar.app.BuildConfig.VERSION_NAME)
@@ -218,6 +242,7 @@ class ExportViewModel
                                 total = maxOf(total, count)
                                 mutable.update { it.copy(progress = ExportProgress(count, total)) }
                             }
+                            mutable.update { it.copy(progress = ExportProgress(count, total, ExportStep.FINISH)) }
                             writer.end(count)
                             out.flush()
                         }
@@ -227,16 +252,19 @@ class ExportViewModel
                             target = format.name,
                             after = AuditLog.scalar(count),
                         )
+                        mutable.update { it.copy(outcome = ExportOutcome.Done(count, destination, format.mime, viaShare)) }
                         channel.send(terminal(count))
                     } catch (_: CancellationException) {
                         // The job is cancelled: the cleanup and the event must still run.
                         withContext(NonCancellable) {
                             cleanup()
+                            mutable.update { it.copy(outcome = ExportOutcome.Cancelled(viaShare)) }
                             channel.send(ExportEvent.Cancelled)
                         }
                     } catch (e: Exception) {
                         log.w(TAG, "export failed", e)
                         cleanup()
+                        mutable.update { it.copy(outcome = ExportOutcome.Failed(failureOf(e), viaShare)) }
                         channel.send(ExportEvent.Failed)
                     } finally {
                         mutable.update { it.copy(progress = null) }

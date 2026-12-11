@@ -25,5 +25,5 @@
     <string name="log_level_info">Info</string>
     <string name="log_level_debug">Debug</string>
     <!-- ============================== Accessibility descriptions ============================== -->
-    <string name="log_payload_title">No module log yet</string>
+    <string name="log_payload_title">No module log</string>
 </resources>

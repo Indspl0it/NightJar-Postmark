@@ -69,21 +69,14 @@ fun simSlotLine(
 ): String = strings.simDisplay(row.slot, carrierName = null)
 
 /**
- * The count line under the chips: "[messages] messages · [filters] filters on". The filter part and the
- * Clear button show only when [filters] is above 0.
+ * The technical line of a list row, as codes: the class, and the parts that arrived of a message in several parts
+ * ("WAP CP · 2/3").
  */
-data class CountLine(
-    val messages: Int,
-    val filters: Int,
-) {
-    val canClear: Boolean get() = filters > 0
-}
-
-/** The count line for [total] rows under [spec]; null while the total is not known. */
-fun countLine(
-    total: Int?,
-    spec: FilterSpec,
-): CountLine? = total?.let { CountLine(it, activeFilterCount(spec)) }
+fun rowCodes(row: MessageListItem): String =
+    listOfNotNull(
+        row.classId.name.replace('_', ' '),
+        "${row.partsHave}/${row.partsTotal}".takeIf { row.partsTotal > 1 },
+    ).joinToString(" · ")
 
 /** A message that NightJar holds until the user releases or blocks it. A blocked message is not held. */
 fun isHeld(row: MessageListItem): Boolean = row.isQuarantined && row.fate != Fate.BLOCKED
@@ -107,6 +100,12 @@ fun rowFate(row: MessageListItem): RowFate? =
         isHeld(row) -> RowFate.ON_HOLD
         else -> FATE_WORDS[row.fate]
     }
+
+/** The fate word of a stored [fate]; null when it is unknown. Detail uses it, so both screens say the same word. */
+fun fateWordOf(fate: Fate): RowFate? = FATE_WORDS[fate]
+
+/** The stored fates that show as the word [word]. The outcome filter uses them, so it keeps the rows with that word. */
+fun outcomeFates(word: RowFate): Set<Fate> = FATE_WORDS.filterValues { it == word }.keys
 
 private val FATE_WORDS: Map<Fate, RowFate> =
     buildMap {

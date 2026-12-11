@@ -50,7 +50,7 @@
     <!-- M1: the root check found no root shell. NightJar cannot tell "denied" from "no root manager". -->
     <string name="setup_root_no_access">NightJar does not have root access. Open your root manager and allow NightJar. Then select Check again.</string>
     <!-- 1 Welcome. -->
-    <string name="onb_welcome_title">Curious to see hidden messages and want to block or quarantine them?</string>
+    <string name="onb_welcome_title">Hidden messages: see, hold and block</string>
     <string name="onb_welcome_body">Some SMS skip your inbox. They check that the phone is on, change network settings or ask where you are. NightJar shows you each one.</string>
     <string name="onb_point_silent">Silent SMS</string>
     <string name="onb_point_silent_body">Pings that confirm your phone is on and on the network.</string>

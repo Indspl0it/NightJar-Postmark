@@ -1,130 +1,252 @@
 package dev.nightjar.app.feature.logs
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import dev.nightjar.app.R
 import dev.nightjar.app.core.settings.ThemeMode
 import dev.nightjar.app.data.audit.AuditAction
-import dev.nightjar.app.data.audit.AuditActor
-import dev.nightjar.app.data.model.AuditEntry
-import dev.nightjar.app.feature.rules.ToolGroupRow
-import dev.nightjar.app.feature.rules.ToolRowPosition
 import dev.nightjar.app.feature.rules.ToolScreen
 import dev.nightjar.app.feature.rules.toolCard
-import dev.nightjar.app.feature.rules.toolLoading
 import dev.nightjar.app.feature.settings.UiFormat
 import dev.nightjar.app.ui.components.NjEmptyState
+import dev.nightjar.app.ui.components.NjErrorState
 import dev.nightjar.app.ui.components.NjFilterChips
-import dev.nightjar.app.ui.components.NjListRow
+import dev.nightjar.app.ui.components.NjIcons
+import dev.nightjar.app.ui.components.NjLoadingState
 import dev.nightjar.app.ui.components.NjOption
+import dev.nightjar.app.ui.components.NjSectionLabel
+import dev.nightjar.app.ui.components.NjTonalButton
 import dev.nightjar.app.ui.components.njEnter
+import dev.nightjar.app.ui.components.njGroupedItem
 import dev.nightjar.app.ui.nav.NavActions
+import dev.nightjar.app.ui.theme.NjSpacing
+import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** Audit history. */
+/** Audit history: each change to rules, settings and data as one sentence, in groups of one day. */
 @Composable
 fun AuditHistoryScreen(actions: NavActions) {
     val audit = auditBinding()
-    AuditHistoryContent(state = audit.state, onSelect = audit.onSelect, onBack = { actions.back() })
+    AuditHistoryContent(state = audit.state, actions = audit.actions, onBack = { actions.back() })
 }
 
+/** The Audit history screen for a fixed [state]. Screenshot tests call it with the states of [AuditSamples]. */
 @Composable
-private fun AuditHistoryContent(
+internal fun AuditHistoryContent(
     state: AuditUiState,
-    onSelect: (AuditAction?) -> Unit,
+    actions: AuditActions,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    ToolScreen(title = stringResource(R.string.audit_title), onBack = onBack) {
-        auditItems(state = state, onSelect = onSelect, firstIndex = 1)
+    ToolScreen(title = stringResource(R.string.audit_title), onBack = onBack, modifier = modifier) {
+        auditItems(state = state, actions = actions, firstIndex = 1)
     }
 }
 
 /**
- * The audit list as list items: the action filter chips, then one group row for each entry. [firstIndex] is the stagger
- * index of the chips.
+ * The audit list as list items: an error, loading or empty state, or the action filter chips and then the records in
+ * groups of one day. [firstIndex] is the stagger index of the first item.
  */
 internal fun LazyListScope.auditItems(
     state: AuditUiState,
-    onSelect: (AuditAction?) -> Unit,
+    actions: AuditActions,
     firstIndex: Int,
 ) {
-    item(key = "audit-filter") {
+    when {
+        state.failed -> {
+            item(key = "audit-error", contentType = "state") {
+                NjErrorState(
+                    title = stringResource(R.string.audit_error_title),
+                    body = stringResource(R.string.audit_error_body),
+                    actionLabel = stringResource(R.string.action_retry),
+                    onAction = actions::onRetry,
+                    modifier = Modifier.toolCard().njEnter(firstIndex),
+                )
+            }
+        }
+
+        state.loading -> {
+            item(key = "audit-loading", contentType = "state") {
+                NjLoadingState(modifier = Modifier.toolCard(), rows = LOADING_ROWS)
+            }
+        }
+
+        state.entries.isEmpty() -> {
+            item(key = "audit-empty", contentType = "state") {
+                NjEmptyState(
+                    title = stringResource(R.string.audit_title),
+                    body = stringResource(R.string.audit_empty) + " " + stringResource(R.string.audit_empty_hint),
+                    modifier = Modifier.njEnter(firstIndex),
+                )
+            }
+        }
+
+        else -> {
+            auditRecords(state = state, actions = actions, firstIndex = firstIndex)
+        }
+    }
+}
+
+/** The filter chips, the day groups (or the empty state of the filter) and the end of the list. */
+private fun LazyListScope.auditRecords(
+    state: AuditUiState,
+    actions: AuditActions,
+    firstIndex: Int,
+) {
+    item(key = "audit-filter", contentType = "chips") {
         val options =
             listOf(NjOption<AuditAction?>(null, stringResource(R.string.audit_filter_all))) +
                 state.actions.map { NjOption<AuditAction?>(it, stringResource(auditActionLabel(it))) }
         NjFilterChips(
             options = options,
             selected = setOf(state.selected),
-            onToggle = onSelect,
+            onToggle = actions::onSelect,
             modifier = Modifier.toolCard().njEnter(firstIndex),
         )
     }
-    val entries = state.filtered
-    when {
-        state.loading -> {
-            toolLoading(4)
+    val days = state.days
+    if (days.isEmpty()) {
+        // The selected action type is not in the loaded records (the list changed after the selection).
+        item(key = "audit-filter-empty", contentType = "state") {
+            NjEmptyState(
+                title = state.selected?.let { stringResource(auditActionLabel(it)) } ?: stringResource(R.string.audit_title),
+                body = stringResource(R.string.audit_filter_empty),
+                icon = NjIcons.Search,
+                actionLabel = stringResource(R.string.audit_show_all),
+                onAction = { actions.onSelect(null) },
+                modifier = Modifier.njEnter(firstIndex + 1),
+            )
         }
-
-        entries.isEmpty() -> {
-            item(key = "audit-empty") {
-                NjEmptyState(
-                    title = stringResource(R.string.audit_title),
-                    body = stringResource(R.string.audit_empty),
-                    modifier = Modifier.njEnter(firstIndex + 1),
-                )
+    }
+    days.forEach { day ->
+        item(key = "audit-day-" + day.epochDay, contentType = "audit-day") {
+            NjSectionLabel(
+                title = UiFormat.date(day.at),
+                aside = pluralStringResource(R.plurals.audit_day_records, day.items.size, day.items.size),
+                modifier = Modifier.padding(start = NjSpacing.m, end = NjSpacing.m, top = NjSpacing.screenGap),
+            )
+        }
+        // The record id is the key, so a new record at the top does not recompose the rows on the screen.
+        items(count = day.items.size, key = { day.items[it].id }, contentType = { "audit-row" }) { index ->
+            AuditItemRow(
+                item = day.items[index],
+                modifier =
+                    Modifier
+                        .padding(
+                            start = NjSpacing.m,
+                            end = NjSpacing.m,
+                            top = if (index == 0) NjSpacing.s else NjSpacing.groupGap,
+                        ).njGroupedItem(index, day.items.size),
+            )
+        }
+    }
+    when {
+        state.canLoadMore -> {
+            item(key = "audit-more", contentType = "audit-end") {
+                Box(Modifier.fillMaxWidth().padding(top = NjSpacing.m), contentAlignment = Alignment.Center) {
+                    NjTonalButton(text = stringResource(R.string.audit_more), onClick = actions::onLoadMore)
+                }
             }
         }
 
-        else -> {
-            itemsIndexed(entries, key = { _, entry -> "audit-" + entry.id }) { index, entry ->
-                AuditRow(
-                    entry = entry,
-                    position = ToolRowPosition.of(index, entries.size),
-                    modifier = Modifier.njEnter(firstIndex + 1 + index),
+        state.atWindowLimit -> {
+            item(key = "audit-limit", contentType = "audit-end") {
+                Text(
+                    text = stringResource(R.string.audit_window_limit, state.entries.size),
+                    style = NjType.sub,
+                    color = NjTheme.roles.tx3,
+                    modifier = Modifier.padding(start = NjSpacing.m + NjSpacing.xs, end = NjSpacing.m, top = NjSpacing.m),
                 )
             }
         }
     }
 }
 
-/** One audit entry: the action, the time on the right, the actor and the target below. */
+/** One record on its own surface: the sentence, and the time of day at the end. TalkBack reads both as one item. */
 @Composable
-private fun AuditRow(
-    entry: AuditEntry,
-    position: ToolRowPosition,
+private fun AuditItemRow(
+    item: AuditItem,
     modifier: Modifier = Modifier,
 ) {
-    val action =
-        AuditAction.from(entry.action)?.let { stringResource(auditActionLabel(it)) }
-            ?: entry.action
-    // The audit tab is part of Logs, so log masking applies: a target such as a known sender can hold a full number.
-    val target =
-        entry.target
-            ?.takeIf { it.isNotBlank() }
-            ?.let { stringResource(R.string.audit_target, LogRedactor.redact(it)) }
-    ToolGroupRow(position = position, modifier = modifier) {
-        NjListRow(
-            title = action,
-            supporting = listOfNotNull(actorLabel(entry.actor), target).joinToString("\n"),
-            trailingValue = UiFormat.dateTime(entry.at),
+    val roles = NjTheme.roles
+    val time = remember(item.at) { auditTime(item.at) }
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = AuditRowMinHeight)
+                .padding(horizontal = AuditRowPaddingHorizontal, vertical = AuditRowPaddingVertical)
+                .semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = auditSentenceText(item.sentence),
+            style = NjType.body,
+            color = roles.tx,
+            modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(NjSpacing.sm))
+        Text(text = time, style = NjType.sub, color = roles.mu)
     }
 }
 
+/**
+ * The text of [sentence]: its template with the arguments in order.
+ *
+ * The string resource functions only accept varargs, and a sentence has a small, fixed number of arguments.
+ */
+@Suppress("SpreadOperator")
 @Composable
-private fun actorLabel(actor: String): String =
-    stringResource(
-        when (AuditActor.from(actor)) {
-            AuditActor.USER -> R.string.audit_actor_user
-            AuditActor.PRESET -> R.string.audit_actor_preset
-            AuditActor.SYSTEM -> R.string.audit_actor_system
-        },
-    )
+private fun auditSentenceText(sentence: AuditSentence): String {
+    val args =
+        sentence.args
+            .map { arg ->
+                when (arg) {
+                    is AuditArg.Res -> stringResource(arg.id)
+                    is AuditArg.Text -> arg.value
+                    is AuditArg.Format -> stringResource(arg.id, arg.value)
+                }
+            }.toTypedArray()
+    val quantity = sentence.quantity
+    return if (quantity != null) {
+        pluralStringResource(sentence.template, quantity, *args)
+    } else {
+        stringResource(sentence.template, *args)
+    }
+}
+
+/** The time of day of a record, on the 24-hour clock, in the zone of the phone. */
+private fun auditTime(atMillis: Long): String =
+    DateTimeFormatter
+        .ofPattern("HH:mm", Locale.getDefault())
+        .format(Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()))
+
+private const val LOADING_ROWS = 4
+private val AuditRowMinHeight = 52.dp
+private val AuditRowPaddingHorizontal = 14.dp
+private val AuditRowPaddingVertical = 10.dp
 
 // One branch per AuditAction, so a new action cannot ship without a label. A lookup table would lose that check.
 @Suppress("CyclomaticComplexMethod")
@@ -162,38 +284,11 @@ internal fun auditActionLabel(action: AuditAction): Int =
 
 // ------------------------------------------------------------------ previews
 
-private val PreviewAuditState =
-    AuditUiState(
-        loading = false,
-        entries =
-            listOf(
-                AuditEntry(
-                    id = 1,
-                    at = 1_760_000_000_000,
-                    actor = AuditActor.USER.name,
-                    action = AuditAction.RULE_CREATE.name,
-                    target = "rule:5",
-                    beforeJson = null,
-                    afterJson = null,
-                ),
-                AuditEntry(
-                    id = 2,
-                    at = 1_760_000_100_000,
-                    actor = AuditActor.SYSTEM.name,
-                    action = AuditAction.SELF_TEST_RUN.name,
-                    target = null,
-                    beforeJson = null,
-                    afterJson = null,
-                ),
-            ),
-        actions = listOf(AuditAction.RULE_CREATE, AuditAction.SELF_TEST_RUN),
-    )
-
 @Preview(name = "Audit dark", widthDp = 400, heightDp = 640)
 @Composable
 private fun AuditDarkPreview() {
     PreviewTheme(themeMode = ThemeMode.DARK) {
-        AuditHistoryContent(state = PreviewAuditState, onSelect = {}, onBack = {})
+        AuditHistoryContent(state = AuditSamples.ready, actions = AuditActions.None, onBack = {})
     }
 }
 
@@ -201,7 +296,7 @@ private fun AuditDarkPreview() {
 @Composable
 private fun AuditLightPreview() {
     PreviewTheme(themeMode = ThemeMode.LIGHT) {
-        AuditHistoryContent(state = PreviewAuditState, onSelect = {}, onBack = {})
+        AuditHistoryContent(state = AuditSamples.ready, actions = AuditActions.None, onBack = {})
     }
 }
 
@@ -209,6 +304,6 @@ private fun AuditLightPreview() {
 @Composable
 private fun AuditEmptyDarkPreview() {
     PreviewTheme(themeMode = ThemeMode.DARK) {
-        AuditHistoryContent(state = AuditUiState(loading = false), onSelect = {}, onBack = {})
+        AuditHistoryContent(state = AuditSamples.empty, actions = AuditActions.None, onBack = {})
     }
 }

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup: header -->
+    <string name="v2setup_title">Set up</string>
+    <string name="v2setup_progress">%1$d of %2$d</string>
+    <string name="v2setup_progress_a11y">%1$d of %2$d steps done</string>
+    <string name="v2setup_check_failed">Checks did not finish</string>
+
+    <!-- Setup: steps -->
+    <string name="v2setup_steps">Steps</string>
+    <string name="v2setup_step_framework">Framework</string>
+    <string name="v2setup_step_module_off">Turn on module</string>
+    <string name="v2setup_step_module_on">Module on</string>
+    <string name="v2setup_step_reboot">Reboot phone</string>
+    <string name="v2setup_action_reboot">Reboot</string>
+    <string name="v2setup_manual_steps">Manual steps</string>
+
+    <!-- Setup: step values -->
+    <string name="v2setup_value_granted">Granted</string>
+    <string name="v2setup_value_no_access">No access</string>
+    <string name="v2setup_value_found">Found</string>
+    <string name="v2setup_value_not_found">Not found</string>
+    <string name="v2setup_value_on">On</string>
+    <string name="v2setup_value_off">Off</string>
+    <string name="v2setup_value_done">Done</string>
+    <string name="v2setup_value_active">Active</string>
+    <string name="v2setup_value_after_reboot">After reboot</string>
+    <string name="v2setup_value_not_checked">Not checked</string>
+
+    <!-- Setup: one data line under the current step -->
+    <string name="v2setup_fact_root">Framework check · reboot · no message access</string>
+    <string name="v2setup_fact_root_denied">Allow in root manager</string>
+    <string name="v2setup_fact_framework">Install Vector or LSPosed</string>
+    <string name="v2setup_fact_module">LSPosed · NightJar on · Phone Services</string>
+    <string name="v2setup_fact_reboot">Loads at start · data kept</string>
+
+    <!-- Setup: checks -->
+    <string name="v2setup_checks">Checks</string>
+    <string name="v2setup_checks_live">%1$d of %2$d live</string>
+    <string name="v2setup_chip_root">Root</string>
+    <string name="v2setup_chip_framework">Xposed</string>
+    <string name="v2setup_chip_android">Android</string>
+    <string name="v2setup_chip_build">Build</string>
+    <string name="v2setup_chip_module">Module</string>
+    <string name="v2setup_chip_a11y">%1$s, %2$s</string>
+    <string name="v2setup_state_live">live</string>
+    <string name="v2setup_state_not_live">not live</string>
+    <string name="v2setup_state_failed">failed</string>
+
+    <!-- Setup: this phone -->
+    <string name="v2setup_phone">This phone</string>
+    <string name="v2setup_phone_model">Model</string>
+    <string name="v2setup_phone_android">Android</string>
+    <string name="v2setup_phone_android_value">%1$s · API %2$s</string>
+    <string name="v2setup_phone_root">Root</string>
+    <string name="v2setup_phone_framework">Framework</string>
+    <string name="v2setup_phone_module">Module</string>
+    <string name="v2setup_row_a11y">%1$s: %2$s</string>
+
+    <!-- Welcome -->
+    <string name="v2setup_welcome_title">See hidden SMS</string>
+    <string name="v2setup_welcome_shows">Shows</string>
+    <string name="v2setup_welcome_silent_data">Type 0 · ping</string>
+    <string name="v2setup_welcome_settings_data">APN · proxy</string>
+    <string name="v2setup_welcome_location_data">SUPL · SIM download</string>
+    <string name="v2setup_welcome_needs">Needs</string>
+    <string name="v2setup_need_root">Root</string>
+    <string name="v2setup_need_root_value">Required</string>
+    <string name="v2setup_need_android">Android</string>
+    <string name="v2setup_need_android_value">15 or later</string>
+    <string name="v2setup_need_framework">Framework</string>
+    <string name="v2setup_need_framework_value">Vector or LSPosed</string>
+    <string name="v2setup_need_scope">Module scope</string>
+    <string name="v2setup_need_scope_value">Phone Services</string>
+    <string name="v2setup_welcome_limits">Limits</string>
+    <string name="v2setup_limit_unlock">Before first unlock</string>
+    <string name="v2setup_limit_unlock_value">Alerts wait</string>
+    <string name="v2setup_limit_modem">Modem replies</string>
+    <string name="v2setup_limit_modem_value">Not visible</string>
+    <string name="v2setup_limit_internet">Internet permission</string>
+    <string name="v2setup_limit_internet_value">None</string>
+    <string name="v2setup_limit_data">Your data</string>
+    <string name="v2setup_limit_data_value">Stays here</string>
+
+    <!-- Ready -->
+    <string name="v2setup_ready_inactive_title">Module not active</string>
+    <string name="v2setup_ready_status">Status</string>
+    <string name="v2setup_ready_monitors">Monitors</string>
+    <string name="v2setup_ready_preset">Preset</string>
+    <string name="v2setup_ready_preset_recommended">Recommended</string>
+    <string name="v2setup_ready_module">Module</string>
+    <string name="v2setup_ready_not_active">Not active</string>
+    <string name="v2setup_ready_recording">Recording</string>
+    <string name="v2setup_ready_blocking">Blocking</string>
+    <string name="v2setup_ready_fix">To fix</string>
+    <string name="v2setup_ready_fix_value">Enable, then reboot</string>
+    <string name="v2setup_ready_options">Options</string>
+    <string name="v2setup_notif_on">On · suspicious only</string>
+    <string name="v2setup_notif_not_asked">Off · suspicious only</string>
+    <string name="v2setup_notif_refused">Refused · ask again</string>
+    <string name="v2setup_notif_blocked">Blocked · open settings</string>
+    <string name="v2setup_researcher_data">Raw PDUs · decoder details</string>
+</resources>

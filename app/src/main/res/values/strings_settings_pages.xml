@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings home: section headers -->
+    <string name="nj_pages_group_privacy">Privacy and lock</string>
+    <string name="nj_pages_group_data">Data and export</string>
+    <string name="nj_pages_group_device">Device and module</string>
+
+    <!-- Settings home: Device status row -->
+    <string name="nj_pages_device_status_row">Device status</string>
+    <string name="nj_pages_device_status_sub">Module, hooks and device profile</string>
+
+    <!-- Diagnostics file dialog -->
+    <string name="nj_pages_diag_include_sub">Metadata only, with masked numbers. The file never contains message text.</string>
+    <string name="nj_pages_diag_progress">NightJar creates the file. Keep this dialog open.</string>
+    <string name="nj_pages_diag_done">The file is ready. Select an app to share it.</string>
+    <string name="nj_pages_diag_failed_title">File not created</string>
+
+    <!-- Device status: module row when no Xposed framework is present -->
+    <string name="nj_pages_module_no_framework">NightJar found no Xposed framework. Install Vector or LSPosed. Then open setup.</string>
+
+    <!-- Settings pages: read of the stored settings -->
+    <string name="nj_pages_load_label">NightJar reads the settings.</string>
+    <string name="nj_pages_load_failed_title">Settings not read</string>
+    <string name="nj_pages_load_failed_body">NightJar cannot read the stored settings. The phone can be locked or the file can be busy. No setting changed.</string>
+    <string name="nj_pages_load_retry">Read again</string>
+    <string name="nj_pages_open_system_settings">Open system settings</string>
+
+    <!-- Notifications page: Android permission -->
+    <string name="nj_pages_notify_ask_title">Notification permission</string>
+    <string name="nj_pages_notify_ask_body">Android asks for the permission. Allow notifications to get an alert for a Threat.</string>
+    <string name="nj_pages_notify_refused_title">Notification permission refused</string>
+    <string name="nj_pages_notify_refused_body">Android can show the request again. Allow notifications to get an alert for a Threat.</string>
+    <string name="nj_pages_notify_blocked_title">Notifications blocked in Android</string>
+    <string name="nj_pages_notify_blocked_body">Android does not show the request again. Allow notifications in the system settings.</string>
+    <string name="nj_pages_notify_limit">Without the permission, NightJar records each message and shows no notification.</string>
+    <string name="nj_pages_notify_allow">Allow notifications</string>
+
+    <!-- Notifications page: frequency rows -->
+    <string name="nj_pages_notify_digest_sub">One silent notification for the last 7 days</string>
+    <string name="nj_pages_notify_rate_sub">A Threat makes sound at most one time for each SIM in this time</string>
+
+    <!-- Notifications page: one line for each system channel -->
+    <string name="nj_pages_channel_threat_sub">A Threat message. Sound and pop-up.</string>
+    <string name="nj_pages_channel_suspicious_sub">A Suspicious message. Silent.</string>
+    <string name="nj_pages_channel_hidden_sub">An unusual message, when Unusual is on. Silent.</string>
+    <string name="nj_pages_channel_firewall_sub">A held message that NightJar cannot release. Silent.</string>
+    <string name="nj_pages_channel_broadcast_sub">A copy of a cell broadcast, when Broadcast copies is on. Silent.</string>
+    <string name="nj_pages_channel_status_sub">Protection is off or limited. Silent.</string>
+    <string name="nj_pages_channel_digest_sub">The last 7 days, when Digest is Weekly. Silent.</string>
+    <string name="nj_pages_channel_limit">Android holds the sound setting of each channel. Open a channel to see or change it.</string>
+
+    <!-- Detection page -->
+    <string name="nj_pages_detect_count_sub">Silent SMS in the burst window that make a burst</string>
+    <string name="nj_pages_detect_window_sub">Time in which NightJar counts silent SMS</string>
+    <string name="nj_pages_detect_new_sender_sub">A silent SMS from a new sender gets a flag</string>
+    <string name="nj_pages_detect_roaming_sub">A silent SMS during roaming gets a flag</string>
+    <string name="nj_pages_detect_supl_sub">Time after an emergency call in which a location request is normal</string>
+    <string name="nj_pages_section_lists">Lists</string>
+    <string name="nj_pages_known_senders_sub">Senders that you marked as known</string>
+
+    <!-- Cell broadcasts page -->
+    <string name="nj_pages_section_recording">Recording</string>
+    <string name="nj_pages_cb_log_sub">NightJar stores each cell broadcast that the phone receives</string>
+    <string name="nj_pages_cb_all_sub">The phone also receives the channels that are off by default</string>
+
+    <!-- Outgoing messages page -->
+    <string name="nj_pages_section_monitor">Monitor</string>
+    <string name="nj_pages_outgoing_enabled_sub">NightJar records the hidden messages that apps send</string>
+    <string name="nj_pages_outgoing_visible_sub">NightJar also records the normal messages that apps send</string>
+    <string name="nj_pages_section_apps">Apps</string>
+    <string name="nj_pages_trusted_apps_sub">Apps that you marked as trusted</string>
+    <string name="nj_pages_sending_apps_sub">Apps that sent messages, with a block switch for each</string>
+
+    <!-- Privacy and lock page -->
+    <string name="nj_pages_section_lock">Lock</string>
+    <string name="nj_pages_applock_sub">NightJar opens only after the screen lock or a biometric</string>
+    <string name="nj_pages_applock_unavailable">App lock needs a screen lock on this phone</string>
+    <string name="nj_pages_applock_banner">This phone has no screen lock. Set one in the system settings. Then turn on App lock.</string>
+    <string name="nj_pages_lock_timeout_sub">Time in the background before NightJar locks</string>
+    <string name="nj_pages_section_display">Display</string>
+    <string name="nj_pages_mask_numbers_sub">Lists show masked numbers</string>
+    <string name="nj_pages_hide_notif_sub">Notifications show no sender and no recipient</string>
+    <string name="nj_pages_block_screenshots_sub">Android blocks screenshots and the preview in recent apps</string>
+
+    <!-- Appearance page -->
+    <string name="nj_pages_theme_sub">Light, dark, or the Android setting</string>
+    <string name="nj_pages_accent_sub">The colour of buttons, switches and links</string>
+    <string name="nj_pages_accent_sub_wallpaper">Wallpaper colours replace the colour theme</string>
+    <string name="nj_pages_haptics_unavailable">This phone has no vibration motor</string>
+    <string name="nj_pages_autoreview_sub">A message gets the Reviewed mark when you open it</string>
+
+    <!-- Start screen: the settings read for the start route failed -->
+    <string name="nj_pages_start_failed_body">NightJar cannot read its saved settings. Try again, or open setup. Setup does not delete messages or rules.</string>
+</resources>

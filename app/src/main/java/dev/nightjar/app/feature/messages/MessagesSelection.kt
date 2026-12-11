@@ -4,13 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CheckboxDefaults
@@ -43,7 +40,6 @@ import dev.nightjar.app.ui.components.NjLineIcons
 import dev.nightjar.app.ui.components.NjMenuDivider
 import dev.nightjar.app.ui.components.NjMenuItem
 import dev.nightjar.app.ui.components.NjOverflowMenu
-import dev.nightjar.app.ui.components.NjTopBarHeight
 import dev.nightjar.app.ui.components.NjTopBarIconButton
 import dev.nightjar.app.ui.theme.NjRoles
 import dev.nightjar.app.ui.theme.NjShape
@@ -94,21 +90,12 @@ private fun SelectionMenuItem(
 }
 
 /**
- * The line that replaces the large title, the search field, the chips and the count line while the user selects: a
- * checkbox with "Select all N" (none, some or all selected), then "Invert". [total] is the number of rows of the current
- * list. A space of the bar height comes first, because the selection bar lies over the top of the list.
+ * The line under the selection bar that replaces the search bar, the chips and the count line while the user selects:
+ * a checkbox with "Select all N" (none, some or all selected), then "Invert". [total] is the number of rows of the
+ * current list.
  */
-internal fun LazyListScope.selectAllItem(
-    selected: Int,
-    total: Int?,
-    callbacks: SelectionCallbacks,
-) {
-    item(key = "select-bar-space", contentType = "space") { Spacer(Modifier.height(NjTopBarHeight)) }
-    item(key = "select-all", contentType = "select-all") { SelectAllRow(selected, total, callbacks) }
-}
-
 @Composable
-private fun SelectAllRow(
+internal fun SelectAllRow(
     selected: Int,
     total: Int?,
     callbacks: SelectionCallbacks,
@@ -179,10 +166,10 @@ internal fun RowLeading(
 @Composable
 private fun SelectCircle(selected: Boolean) {
     val roles = NjTheme.roles
-    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(LeadSlot), contentAlignment = Alignment.Center) {
         if (selected) {
             Box(Modifier.size(SELECT_CIRCLE).clip(CircleShape).background(roles.acc), contentAlignment = Alignment.Center) {
-                Icon(NjLineIcons.Check, contentDescription = null, tint = roles.bg, modifier = Modifier.size(20.dp))
+                Icon(NjLineIcons.Check, contentDescription = null, tint = roles.bg, modifier = Modifier.size(16.dp))
             }
         } else {
             Box(Modifier.size(SELECT_CIRCLE).border(2.dp, roles.mu, CircleShape))
@@ -214,8 +201,8 @@ internal fun SemanticsPropertyReceiver.rowSelectionState(
     }
 }
 
-/** The diameter of the selection circle; the 40 dp slot of the type icon holds it. */
-private val SELECT_CIRCLE = 32.dp
+/** The diameter of the selection circle; the slot of the lead glyph ([LeadSlot]) holds it. */
+private val SELECT_CIRCLE = 24.dp
 
 /** The accent tint of a selected row over the card colour (accent at 12 %). */
 private const val SELECTED_TINT_ALPHA = 0.12f

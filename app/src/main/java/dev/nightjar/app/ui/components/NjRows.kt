@@ -29,10 +29,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.nightjar.app.ui.theme.NjShape
+import dev.nightjar.app.ui.theme.NjSize
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
 
-/** Tonal rounded square holding a row's leading [icon]. */
+/** Tonal 40 dp circle (`s3`) holding a row's leading [icon]. */
 @Composable
 private fun RowIcon(
     icon: ImageVector,
@@ -41,11 +42,11 @@ private fun RowIcon(
     Box(
         Modifier
             .size(40.dp)
-            .clip(NjShape.chip)
-            .background(NjTheme.roles.s2),
+            .clip(NjShape.pill)
+            .background(NjTheme.roles.s3),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -57,11 +58,11 @@ private fun RowText(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = color)
         if (supporting != null) {
             Text(
                 supporting,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -73,7 +74,8 @@ private fun RowText(
 /**
  * The standard list row: optional leading icon (or custom [leading] slot), [title], optional [supporting] line, and on
  * the right a [trailingValue], a custom [trailing] slot and/or a chevron. Rows with [onClick] are clickable and show the
- * chevron by default; set [destructive] for danger actions. Use inside [NjGroup].
+ * chevron by default. [destructive] does not change the colour: no row is red. Use inside [NjGroup] or [NjGroupedList].
+ * A row with a leading mark or a supporting line is 64 dp high or more.
  */
 @Composable
 fun NjListRow(
@@ -88,21 +90,22 @@ fun NjListRow(
     showChevron: Boolean = onClick != null,
     destructive: Boolean = false,
 ) {
-    val titleColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val titleColor = MaterialTheme.colorScheme.onSurface
+    val tall = supporting != null || leading != null || leadingIcon != null
     val base = modifier.fillMaxWidth()
     Row(
         modifier =
             (if (onClick != null) base.clickable(role = Role.Button, onClick = onClick) else base)
-                .heightIn(min = 56.dp)
+                .heightIn(min = if (tall) NjSize.listRowMin else 56.dp)
                 .padding(horizontal = NjSpacing.m, vertical = NjSpacing.s + 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
             leading()
-            Spacer(Modifier.width(NjSpacing.m))
+            Spacer(Modifier.width(NjSpacing.rowGap))
         } else if (leadingIcon != null) {
-            RowIcon(leadingIcon, if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer)
-            Spacer(Modifier.width(NjSpacing.m))
+            RowIcon(leadingIcon, if (destructive) NjTheme.roles.tx else NjTheme.roles.mu)
+            Spacer(Modifier.width(NjSpacing.rowGap))
         }
         RowText(title, supporting, titleColor, Modifier.weight(1f))
         if (trailingValue != null) {
@@ -125,7 +128,7 @@ fun NjListRow(
             Icon(
                 NjIcons.Chevron,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = NjTheme.roles.tx3,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -153,12 +156,12 @@ fun NjSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
-            RowIcon(leadingIcon, MaterialTheme.colorScheme.onSecondaryContainer)
-            Spacer(Modifier.width(NjSpacing.m))
+            RowIcon(leadingIcon, NjTheme.roles.mu)
+            Spacer(Modifier.width(NjSpacing.rowGap))
         }
         RowText(title, supporting, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         Spacer(Modifier.width(NjSpacing.m))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = njSwitchColors())
     }
 }
 

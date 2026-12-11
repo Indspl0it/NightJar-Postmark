@@ -15,7 +15,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -40,6 +39,7 @@ import androidx.navigation.toRoute
 import dev.nightjar.app.ui.components.LocalNjArrivedWithMotion
 import dev.nightjar.app.ui.components.LocalNjBottomInset
 import dev.nightjar.app.ui.theme.NjMotion
+import dev.nightjar.app.ui.theme.NjTheme
 import dev.nightjar.app.ui.theme.rememberNjMotion
 
 /**
@@ -79,6 +79,8 @@ interface NightjarScreens {
     @Composable fun AuditHistory(actions: NavActions)
 
     @Composable fun SendingApps(actions: NavActions)
+
+    @Composable fun DeviceStatus(actions: NavActions)
 }
 
 /** Navigation actions a screen may perform, so screens never touch the NavController directly. */
@@ -146,6 +148,7 @@ fun NavGraphBuilder.nightjarGraph(
     composable<Route.KnownSenders> { entry -> PageScreen { screens.KnownSenders(entry.toRoute(), actions) } }
     composable<Route.AuditHistory> { PageScreen { screens.AuditHistory(actions) } }
     composable<Route.SendingApps> { PageScreen { screens.SendingApps(actions) } }
+    composable<Route.DeviceStatus> { PageScreen { screens.DeviceStatus(actions) } }
 }
 
 /**
@@ -391,7 +394,7 @@ private fun AnimatedContentScope.TabRoot(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationX = offset * size.width }
-                .background(MaterialTheme.colorScheme.background),
+                .background(NjTheme.roles.bg),
         ) {
             if (owner != null) {
                 CompositionLocalProvider(
@@ -418,7 +421,7 @@ private const val BAR_FADE_DIVISOR = 2
 @Composable
 private fun AnimatedContentScope.PageScreen(content: @Composable () -> Unit) {
     val arrivedWithMotion = remember { transition.currentState == EnterExitState.PreEnter }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize().background(NjTheme.roles.bg)) {
         CompositionLocalProvider(
             LocalNjBottomInset provides LocalNjPageBottomInset.current,
             LocalNjArrivedWithMotion provides arrivedWithMotion,

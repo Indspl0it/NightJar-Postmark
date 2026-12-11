@@ -32,6 +32,33 @@ class RateLimiter {
         return true
     }
 
+    private val lastHeadsUpAt = HashMap<Int, Long>()
+
+    /**
+     * At most one heads-up (sound and pop-up) per SIM per window. True when the heads-up may show; the caller posts
+     * silently when it is false. [slot] is the SIM slot of the message, any negative value when it is not known; all
+     * unknown slots share one window.
+     *
+     * [nowMs] must come from one clock for every call. The app passes a monotonic time (time since boot), so a change
+     * of the wall clock cannot shorten or extend the window.
+     *
+     * The edge of the window is inclusive: a message exactly one window after the last heads-up may alert. A clock
+     * that went back (the wall clock can jump) starts a new window, so a wrong clock can never keep a Threat silent.
+     */
+    @Synchronized
+    fun allowHeadsUp(
+        slot: Int,
+        nowMs: Long,
+        windowMin: Int,
+    ): Boolean {
+        val key = if (slot < 0) UNKNOWN_SLOT else slot
+        val window = windowMin.coerceAtLeast(1) * 60_000L
+        val last = lastHeadsUpAt[key]
+        if (last != null && nowMs >= last && nowMs - last < window) return false
+        lastHeadsUpAt[key] = nowMs
+        return true
+    }
+
     /** True only the first time [burstKey] is seen (among the newest [MAX_BURSTS] keys). */
     @Synchronized
     fun firstAlertOfBurst(burstKey: String): Boolean = alertedBursts.put(burstKey, Unit) == null
@@ -40,5 +67,6 @@ class RateLimiter {
         /** Far more bursts than can be open at the same time; an older burst has ended long ago. */
         const val MAX_BURSTS = 64
         const val LOAD_FACTOR = 0.75f
+        const val UNKNOWN_SLOT = -1
     }
 }

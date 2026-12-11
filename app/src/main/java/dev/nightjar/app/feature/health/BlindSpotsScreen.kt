@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,9 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,14 +39,18 @@ import androidx.compose.ui.unit.dp
 import dev.nightjar.app.R
 import dev.nightjar.app.core.settings.ThemeMode
 import dev.nightjar.app.ui.components.LocalNjBottomInset
+import dev.nightjar.app.ui.components.NjCollapsedTitle
 import dev.nightjar.app.ui.components.NjGroup
 import dev.nightjar.app.ui.components.NjIcons
+import dev.nightjar.app.ui.components.NjLargeTitle
 import dev.nightjar.app.ui.components.NjRowDivider
 import dev.nightjar.app.ui.components.NjTopBarHeight
 import dev.nightjar.app.ui.components.NjTypeGlyphs
 import dev.nightjar.app.ui.components.njEnter
+import dev.nightjar.app.ui.components.rememberNjTitleCollapsed
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
+import dev.nightjar.app.ui.theme.NjType
 import dev.nightjar.app.ui.theme.PreviewTheme
 
 /** A static page, no data. */
@@ -64,9 +67,55 @@ private data class BlindSpot(
     @StringRes val more: Int,
 )
 
+/** One group of limits under a noun heading. */
+private data class BlindSpotGroup(
+    @StringRes val title: Int,
+    val spots: List<BlindSpot>,
+)
+
 /**
- * A normal top bar with a title that wraps to 2 lines, one intro line, then one row for each limit in a
- * group. A tap on a row shows 1 or 2 more sentences. The list ends above the floating bar ([LocalNjBottomInset]).
+ * The limits in three groups: messages that never reach NightJar, limits of what NightJar records, and limits of
+ * this phone. The phone group shows only on OnePlus and Oppo builds ([onePlusNote]); an empty group is not shown.
+ */
+private fun blindSpotGroups(onePlusNote: Boolean): List<BlindSpotGroup> =
+    listOf(
+        BlindSpotGroup(
+            R.string.blindspot_group_unseen,
+            listOf(
+                BlindSpot(HealthIcons.Chip, R.string.blindspot_modem_title, R.string.blindspot_modem_line, R.string.blindspot_modem_more),
+                BlindSpot(HealthIcons.Cloud, R.string.blindspot_rcs_title, R.string.blindspot_rcs_line, R.string.blindspot_rcs_more),
+            ),
+        ),
+        BlindSpotGroup(
+            R.string.blindspot_group_limits,
+            listOf(
+                BlindSpot(
+                    NjTypeGlyphs.Apps,
+                    R.string.blindspot_delivery_title,
+                    R.string.blindspot_delivery_line,
+                    R.string.blindspot_delivery_more,
+                ),
+                BlindSpot(NjIcons.Lock, R.string.blindspot_unlock_title, R.string.blindspot_unlock_line, R.string.blindspot_unlock_more),
+            ),
+        ),
+        BlindSpotGroup(
+            R.string.blindspot_group_device,
+            listOfNotNull(
+                // The OnePlus/Oppo note only applies on those builds.
+                BlindSpot(
+                    HealthIcons.Phone,
+                    R.string.blindspot_oneplus_title,
+                    R.string.blindspot_oneplus_line,
+                    R.string.blindspot_oneplus_more,
+                ).takeIf { onePlusNote },
+            ),
+        ),
+    ).filter { it.spots.isNotEmpty() }
+
+/**
+ * The kit large title that collapses into the title bar, one intro line, then the limits in groups, each under a
+ * noun heading. A tap on a row shows 1 or 2 more sentences. The list ends above the floating bar
+ * ([LocalNjBottomInset]).
  */
 @Composable
 fun BlindSpotsContent(
@@ -74,86 +123,49 @@ fun BlindSpotsContent(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val spots =
-        listOfNotNull(
-            BlindSpot(HealthIcons.Chip, R.string.blindspot_modem_title, R.string.blindspot_modem_line, R.string.blindspot_modem_more),
-            BlindSpot(HealthIcons.Cloud, R.string.blindspot_rcs_title, R.string.blindspot_rcs_line, R.string.blindspot_rcs_more),
-            BlindSpot(
-                NjTypeGlyphs.Apps,
-                R.string.blindspot_delivery_title,
-                R.string.blindspot_delivery_line,
-                R.string.blindspot_delivery_more,
-            ),
-            BlindSpot(NjIcons.Lock, R.string.blindspot_unlock_title, R.string.blindspot_unlock_line, R.string.blindspot_unlock_more),
-            // The OnePlus/Oppo note only applies on those builds.
-            BlindSpot(
-                HealthIcons.Phone,
-                R.string.blindspot_oneplus_title,
-                R.string.blindspot_oneplus_line,
-                R.string.blindspot_oneplus_more,
-            ).takeIf { onePlusNote },
-        )
-    Column(modifier.fillMaxSize().background(NjTheme.roles.bg)) {
-        TopBar(title = stringResource(R.string.screen_s09b), onBack = onBack)
+    val groups = blindSpotGroups(onePlusNote)
+    val title = stringResource(R.string.screen_s09b)
+    val listState = rememberLazyListState()
+    val collapsed by rememberNjTitleCollapsed(listState)
+    Box(modifier.fillMaxSize().background(NjTheme.roles.bg)) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(top = NjSpacing.s, bottom = LocalNjBottomInset.current + NjSpacing.l),
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            // The shell already pads the status bar inset; the list starts below the collapsed title bar.
+            contentPadding = PaddingValues(top = NjTopBarHeight, bottom = LocalNjBottomInset.current + NjSpacing.l),
             verticalArrangement = Arrangement.spacedBy(NjSpacing.m),
         ) {
+            item(key = "title") { NjLargeTitle(title = title, modifier = Modifier.njEnter(0)) }
             item(key = "intro") {
                 Text(
                     stringResource(R.string.blindspot_intro),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = NjType.bodyLarge,
                     color = NjTheme.roles.mu,
                     modifier = Modifier.padding(horizontal = NjSpacing.m).njEnter(0),
                 )
             }
-            item(key = "spots") {
-                NjGroup(Modifier.padding(horizontal = NjSpacing.m).njEnter(1)) {
-                    spots.forEachIndexed { index, spot ->
-                        if (index > 0) NjRowDivider()
-                        SpotRow(spot)
+            groups.forEachIndexed { groupIndex, group ->
+                item(key = "group-" + group.title) {
+                    Column(
+                        Modifier.padding(horizontal = NjSpacing.m).njEnter(1 + groupIndex),
+                        verticalArrangement = Arrangement.spacedBy(NjSpacing.s),
+                    ) {
+                        StatusSectionTitle(stringResource(group.title))
+                        NjGroup {
+                            group.spots.forEachIndexed { index, spot ->
+                                if (index > 0) NjRowDivider()
+                                SpotRow(spot)
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-/**
- * The top bar of the page: the back arrow and the title at the size of the small top bar. The title wraps to a second
- * line when it is long, and it is never cut.
- */
-@Composable
-private fun TopBar(
-    title: String,
-    onBack: (() -> Unit)?,
-) {
-    val roles = NjTheme.roles
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .heightIn(min = NjTopBarHeight)
-                .padding(horizontal = NjSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(NjIcons.Back, contentDescription = stringResource(R.string.action_back), tint = roles.tx)
-            }
-        }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            color = roles.tx,
-            maxLines = 2,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(horizontal = NjSpacing.s, vertical = NjSpacing.xs)
-                    .semantics { heading() },
+        NjCollapsedTitle(
+            title = title,
+            collapsed = collapsed,
+            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding(),
+            onBack = onBack,
         )
     }
 }
@@ -174,11 +186,11 @@ private fun SpotRow(spot: BlindSpot) {
             .padding(horizontal = NjSpacing.m, vertical = NjSpacing.s + 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(spot.icon, contentDescription = null, tint = roles.acc, modifier = Modifier.size(22.dp))
+            Icon(spot.icon, contentDescription = null, tint = roles.tx, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(NjSpacing.m))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(spot.title), style = MaterialTheme.typography.bodyLarge, color = roles.tx)
-                Text(stringResource(spot.line), style = MaterialTheme.typography.bodyMedium, color = roles.mu)
+                Text(stringResource(spot.title), style = NjType.rowTitle, color = roles.tx)
+                Text(stringResource(spot.line), style = NjType.body, color = roles.mu)
             }
             Spacer(Modifier.width(NjSpacing.xs))
             // The chevron points down when the row is closed and up when it is open.
@@ -192,7 +204,7 @@ private fun SpotRow(spot: BlindSpot) {
         if (expanded) {
             Text(
                 stringResource(spot.more),
-                style = MaterialTheme.typography.bodyMedium,
+                style = NjType.body,
                 color = roles.mu,
                 modifier = Modifier.padding(start = 22.dp + NjSpacing.m, top = NjSpacing.s),
             )

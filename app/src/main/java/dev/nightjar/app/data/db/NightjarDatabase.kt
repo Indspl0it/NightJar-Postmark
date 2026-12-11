@@ -48,6 +48,8 @@ import java.security.SecureRandom
 abstract class NightjarDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
 
+    abstract fun homeStatsDao(): HomeStatsDao
+
     abstract fun pduDao(): PduDao
 
     abstract fun traceStepDao(): TraceStepDao

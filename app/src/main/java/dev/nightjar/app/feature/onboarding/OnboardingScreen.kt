@@ -50,7 +50,11 @@ fun OnboardingScreen(
     val context = LocalContext.current
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            viewModel.onEvent(OnboardingEvent.NotificationsResult(granted))
+            // After a refusal, Android says if it shows the request again. If it does not, the request is blocked and
+            // only the system notification settings can allow notifications.
+            val canAskAgain =
+                context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ?: true
+            viewModel.onEvent(OnboardingEvent.NotificationsResult(granted, blocked = !granted && !canAskAgain))
         }
     LaunchedEffect(state.finished) {
         if (state.finished) onFinished()
@@ -83,10 +87,11 @@ fun OnboardingScreen(
 /**
  * Onboarding in three screens: a "STEP n OF 3" label at the top, the screen of the step, and
  * three dots above the bottom button. Welcome and Ready have a soft glow behind the top.
- * 1. Welcome: the logo, the question, three point cards and "Start".
- * 2. Setup ([OnboardingStep.CHECKS]): one live stepper (root, Vector or LSPosed, module, reboot). Only the current step
- *    opens as a card with its own button.
- * 3. Ready ([OnboardingStep.DONE]): the notification switch, the Researcher mode switch and "Open NightJar".
+ * 1. Welcome: the logo, the title, what NightJar shows, what it needs, its limits and "Start".
+ * 2. Setup ([OnboardingStep.CHECKS]): the steps as numbered rows (root, Vector or LSPosed, module, reboot), the checks
+ *    as chips and the facts of this phone. The current step has its own button in its row.
+ * 3. Ready ([OnboardingStep.DONE]): the status rows, the notification switch, the Researcher mode switch and
+ *    "Open NightJar".
  *
  * [onOpenFramework] opens the Vector or LSPosed manager app and returns false when the phone has no manager app that
  * NightJar can open. The screen then shows the manual steps in a dialog, and "Done" there continues to the reboot step.
@@ -103,11 +108,12 @@ fun OnboardingContent(
     val roles = NjTheme.roles
     Box(Modifier.fillMaxSize().background(roles.bg)) {
         when (state.step) {
-            OnboardingStep.WELCOME -> OnboardingGlow(roles.acc)
-            OnboardingStep.DONE -> OnboardingGlow(roles.ok)
+            // The glow is the accent on Welcome and on Ready. No screen uses a severity hue as a fill.
+            OnboardingStep.WELCOME, OnboardingStep.DONE -> OnboardingGlow(roles.acc)
+
             OnboardingStep.CHECKS -> Unit
         }
-        OnboardingColumn(state, onEvent, onRequestNotifications, onOpenNotificationSettings) {
+        OnboardingColumn(state, onEvent, onRequestNotifications, onOpenNotificationSettings, { showManualSteps = true }) {
             if (onOpenFramework()) {
                 onEvent(OnboardingEvent.OpenFramework)
             } else {
@@ -118,13 +124,17 @@ fun OnboardingContent(
     OnboardingDialogs(state, onEvent, showManualSteps) { showManualSteps = false }
 }
 
-/** The step label at the top, then the screen of the current step. [onOpenFramework] is the "Open LSPosed" action. */
+/**
+ * The step label at the top, then the screen of the current step. [onOpenFramework] is the "Open LSPosed" action.
+ * [onManualSteps] shows the manual steps for the module.
+ */
 @Composable
 private fun OnboardingColumn(
     state: OnboardingUiState,
     onEvent: (OnboardingEvent) -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onManualSteps: () -> Unit,
     onOpenFramework: () -> Unit,
 ) {
     Column(
@@ -144,7 +154,7 @@ private fun OnboardingColumn(
                 }
 
                 OnboardingStep.CHECKS -> {
-                    SetupStep(state = state, onEvent = onEvent, onOpenFramework = onOpenFramework)
+                    SetupStep(state = state, onEvent = onEvent, onOpenFramework = onOpenFramework, onManualSteps = onManualSteps)
                 }
 
                 OnboardingStep.DONE -> {
@@ -295,15 +305,6 @@ private fun OnboardingSetupRebootLightPreview() {
 @Composable
 private fun OnboardingReadyDarkPreview() {
     PreviewTheme(themeMode = ThemeMode.DARK) {
-        OnboardingContent(
-            OnboardingUiState(
-                step = OnboardingStep.DONE,
-                notificationsAllowed = true,
-                simNames = "SIM 1 and SIM 2",
-                recommendedPreset = true,
-            ),
-            {},
-            {},
-        )
+        OnboardingContent(OnboardingSamples.ReadyNotificationsAllowed, {}, {})
     }
 }

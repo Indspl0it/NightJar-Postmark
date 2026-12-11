@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Rule: the list title is the type name without the subtype. The app cuts the full title before the first ": ", " ("
  * or ", " ("Malformed SMS: unknown message type" becomes "Malformed SMS"). [SHORT] names the titles where the cut is not
  * enough or gives the wrong word. The words that the cut drops go to the start of the description where they help
- * ("Unknown message type. A damaged header like this can crash a phone.").
+ * ("Unknown message type. The cause can be a transmission fault or a message made to stop the phone service.").
  *
  * A list row keeps only its stored title, so the title key is found again from the title text, like
  * [MessageReason.smartTitleKey]. The placeholders of the key give back the values ({anomaly}, {app}, {port}).

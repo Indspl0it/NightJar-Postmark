@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings home: group captions -->
+    <string name="v2set_group_alerts">Alerts</string>
+    <string name="v2set_group_protection">Protection</string>
+    <string name="v2set_group_data">Data</string>
+    <string name="v2set_group_privacy">Privacy</string>
+    <string name="v2set_group_device">Device</string>
+    <string name="v2set_group_display">Display</string>
+    <string name="v2set_group_guide">Guide</string>
+
+    <!-- Settings home: row labels, three words or less -->
+    <string name="v2set_row_keep_history">Keep history</string>
+    <string name="v2set_row_privacy">Privacy and lock</string>
+    <string name="v2set_row_logs">Logs</string>
+    <string name="v2set_row_blind_spots">Blind spots</string>
+    <string name="v2set_row_version">Version</string>
+    <string name="v2set_row_theme">Theme</string>
+
+    <!-- Settings home: row values -->
+    <string name="v2set_value_on">On</string>
+    <string name="v2set_value_off">Off</string>
+    <string name="v2set_value_default">Default</string>
+    <string name="v2set_value_changed">%1$d changed</string>
+    <string name="v2set_value_detection">%1$d in %2$d min</string>
+    <string name="v2set_value_lock_off">Lock off</string>
+    <string name="v2set_value_lock_on">Lock · %1$s</string>
+    <string name="v2set_value_wallpaper">Wallpaper</string>
+
+    <!-- Screen reader text of a row: label, then value, then the note -->
+    <string name="v2set_a11y_two">%1$s. %2$s</string>
+</resources>

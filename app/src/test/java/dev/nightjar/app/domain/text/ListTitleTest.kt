@@ -91,7 +91,7 @@ class ListTitleTest {
     @Test
     fun `design descriptions`() {
         assertEquals(
-            "Unknown message type. A damaged header like this can crash a phone.",
+            "Unknown message type. The cause can be a transmission fault or a message made to stop the phone service.",
             ListTitle.description(ClassId.MALFORMED_SMS, "Malformed SMS: unknown message type", TextKey.REASON_MALFORMED, strings),
         )
         assertEquals(

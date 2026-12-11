@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.nightjar.app.core.security.AppLockController
 import dev.nightjar.app.core.settings.SettingsStore
+import dev.nightjar.app.data.repository.Clock
 import dev.nightjar.app.feature.onboarding.LaunchScreenOverlay
 import dev.nightjar.app.ui.components.LockSurface
 import dev.nightjar.app.ui.mode.ProvideMode
@@ -25,6 +26,8 @@ import dev.nightjar.app.ui.text.LocalStrings
 import dev.nightjar.app.ui.text.rememberStrings
 import dev.nightjar.app.ui.theme.NightjarTheme
 import dev.nightjar.app.ui.theme.NjMotionPrefs
+import dev.nightjar.app.ui.time.LocalNjTime
+import dev.nightjar.app.ui.time.rememberLiveNjTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -54,6 +57,9 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var appLock: AppLockController
 
     @Inject lateinit var screens: NightjarScreensImpl
+
+    /** The clock of the app. The screens read "now" and "today" from it through `LocalNjTime`. */
+    @Inject lateinit var clock: Clock
 
     /** A `nightjar://message/{id}` from the launching or the latest intent, until the graph consumes it. */
     private val pendingMessage = MutableStateFlow<Long?>(null)
@@ -117,6 +123,7 @@ class MainActivity : ComponentActivity() {
         val deepLink by pendingMessage.collectAsStateWithLifecycle()
         val deepLinkIntent by pendingIntent.collectAsStateWithLifecycle()
         val strings = rememberStrings()
+        val time = rememberLiveNjTime(clock)
         val scope = rememberCoroutineScope()
 
         // Every screen shows message data (Home's "Needs attention", Export, Logs), so the flag is
@@ -143,7 +150,7 @@ class MainActivity : ComponentActivity() {
                     haptics = snapshot.haptics,
                 ),
         ) {
-            CompositionLocalProvider(LocalStrings provides strings) {
+            CompositionLocalProvider(LocalStrings provides strings, LocalNjTime provides time) {
                 ProvideMode(snapshot.mode) {
                     when (locked) {
                         null -> {

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import dev.nightjar.app.R
 import dev.nightjar.app.feature.rules.classLabelRes
 import dev.nightjar.contract.ClassId
+import dev.nightjar.contract.Verdict
 
 /**
  * The type name of a Protection row: a short name, so a row does
@@ -21,3 +22,13 @@ private val protectionShortLabels: Map<ClassId, Int> =
         ClassId.SILENT to R.string.prot_silent,
         ClassId.FLASH to R.string.prot_flash,
     )
+
+/** The one word of an action, as the class rows, the counts and the action sheet show it. Hold is QUARANTINE. */
+@StringRes
+fun verdictWordRes(verdict: Verdict): Int =
+    when (verdict) {
+        Verdict.ALLOW -> R.string.hp_prot_count_allow
+        Verdict.NOTIFY -> R.string.hp_prot_count_notify
+        Verdict.QUARANTINE -> R.string.hp_prot_count_hold
+        Verdict.BLOCK -> R.string.hp_prot_count_block
+    }

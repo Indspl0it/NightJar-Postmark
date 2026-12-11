@@ -34,13 +34,17 @@ enum class TimelineTone { INFO, HOLD, BLOCK, OK, FAIL }
 
 /**
  * One step of the "What happened" timeline. [linkId] is the id of a linked message that opens when the user taps the step, or
- * null when the step is only text.
+ * null when the step is only text. [label] is the short name of the step and [data] is its raw value (a class code, a
+ * rule action). The screen shows them, and a screen reader reads [text], the full sentence. A step without a [label]
+ * shows [text].
  */
 data class TimelineStep(
     val text: String,
     val time: String,
     val tone: TimelineTone,
     val linkId: Long? = null,
+    val label: String = "",
+    val data: String = "",
 )
 
 /** The tone of the step that tells what happened to the message. */

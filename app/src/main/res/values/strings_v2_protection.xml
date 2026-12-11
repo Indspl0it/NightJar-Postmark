@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Protection: section titles and their counts. -->
+    <string name="v2prot_applied_title">Applied now</string>
+    <string name="v2prot_classes_title">Classes</string>
+    <string name="v2prot_rules_title">Rules</string>
+    <string name="v2prot_always_allowed">Always allowed</string>
+    <plurals name="v2prot_class_count">
+        <item quantity="one">%1$d class</item>
+        <item quantity="other">%1$d classes</item>
+    </plurals>
+
+    <!-- Protection: the limit rows at the top of the screen. A screen reader gets the full sentence of the limit. -->
+    <string name="v2prot_notice_hooks">Blocking hooks</string>
+    <string name="v2prot_notice_hooks_value">Failed</string>
+    <string name="v2prot_notice_module">Module</string>
+    <string name="v2prot_notice_module_value">Not active</string>
+    <string name="v2prot_notice_safe_mode">Safe mode</string>
+    <string name="v2prot_notice_safe_mode_value">Blocking paused</string>
+
+    <!-- Protection: the action sheet of one class. -->
+    <string name="v2prot_tag_no_hook">No hook</string>
+    <string name="v2prot_tag_not_supported">Not supported</string>
+    <string name="v2prot_tag_read_only">Read only</string>
+    <string name="v2prot_tag_saving">Saving</string>
+    <string name="v2prot_sheet_action">Action</string>
+    <string name="v2prot_why_allow_notify">NightJar can only allow this type. Select Notify to get a notification for each message.</string>
+
+    <!-- Screen reader text. -->
+    <string name="v2prot_cd_class_code">Class code %1$s, %2$s</string>
+</resources>

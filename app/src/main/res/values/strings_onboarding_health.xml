@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onboarding, Welcome: requirements and limits -->
+    <string name="onb_limits_title">Requirements and limits</string>
+    <string name="onb_limit_root_title">Root and Android 15 or later</string>
+    <string name="onb_limit_root_body">NightJar works only on a rooted phone with Android 15 or later.</string>
+    <string name="onb_limit_module_title">Module in the phone service</string>
+    <string name="onb_limit_module_body">NightJar sees messages only while its module is active in the phone service. Vector or LSPosed loads the module.</string>
+    <string name="onb_limit_unlock_title">Before the first unlock</string>
+    <string name="onb_limit_unlock_body">After a reboot, NightJar records and blocks messages before you unlock the phone. Notifications wait for the unlock.</string>
+    <string name="onb_limit_modem_title">Messages that the modem answers</string>
+    <string name="onb_limit_modem_body">The modem answers some messages and does not tell Android. NightJar cannot see or block these messages.</string>
+
+    <!-- Onboarding, Setup -->
+    <string name="onb_reboot_reason">The module loads into the phone service only when the phone starts. Reboot the phone to make the module active.</string>
+    <string name="onb_module_scope_reason">NightJar does not see messages until the module is on and the phone reboots.</string>
+
+    <!-- Onboarding, Ready: the module is not active yet -->
+    <string name="onb_ready_inactive_title">The module is not active</string>
+    <string name="onb_ready_inactive_body">NightJar does not record or block messages until the module is active. Turn on the module in Vector or LSPosed. Then reboot the phone. Protection status shows each step.</string>
+
+    <!-- Onboarding, Ready: notification permission -->
+    <string name="onb_notif_allowed">On. NightJar notifies you about suspicious messages only.</string>
+    <string name="onb_notif_refused">You did not allow notifications. NightJar still records each message. Turn on the switch to ask again.</string>
+    <string name="onb_notif_blocked">Android does not show the request again. Turn on the switch to open the notification settings of NightJar.</string>
+
+    <!-- Health: read error -->
+    <string name="health_read_error_title">NightJar cannot read the protection status</string>
+    <string name="health_read_error_body">The values on this screen can be old. Select Refresh to read them again.</string>
+    <string name="health_read_error_first_body">NightJar has no values to show. Select Refresh to read them again.</string>
+
+    <!-- Health: safe mode -->
+    <string name="health_safe_mode_title">Safe mode is on</string>
+    <string name="health_safe_mode_body">NightJar does not block messages. NightJar still records them. To block again, turn off safe mode in Settings.</string>
+
+    <!-- Health: last handshake -->
+    <string name="health_handshake">Last module handshake</string>
+    <string name="health_handshake_none">None since the phone started</string>
+
+    <!-- Health: hook counts -->
+    <string name="health_hooks_title">Hooks</string>
+    <string name="health_hooks_summary">%1$d of %2$d hooks are live.</string>
+    <string name="health_hooks_live">Live</string>
+    <string name="health_hooks_not_applicable">Not applicable</string>
+    <string name="health_hooks_failed">Failed</string>
+    <string name="health_hooks_off">Off</string>
+    <string name="health_hooks_na_note">A hook that is not applicable is for a function that this phone does not have. It is not a fault.</string>
+    <string name="health_hooks_failed_note">A failed hook cannot see its messages. Reboot the phone. If the hook fails again, open the logs.</string>
+    <string name="health_hooks_off_note">A hook that is off does not see its messages. Open the logs to see why the hook is off.</string>
+    <string name="health_hooks_cd">Hooks: %1$d live, %2$d not applicable, %3$d failed, %4$d off, of %5$d.</string>
+
+    <!-- Blind spots: group headings -->
+    <string name="blindspot_group_unseen">Messages that NightJar cannot see</string>
+    <string name="blindspot_group_limits">Limits of what NightJar records</string>
+    <string name="blindspot_group_device">This phone</string>
+
+    <!-- Health: status card before the first report, and a check without a result -->
+    <string name="health_starting_title">Starting</string>
+    <string name="health_starting_body">NightJar reads the protection status.</string>
+    <string name="health_check_unknown">Unknown</string>
+    <string name="health_check_unknown_value">No value. Select Refresh.</string>
+</resources>

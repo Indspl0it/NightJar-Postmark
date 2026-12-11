@@ -80,32 +80,6 @@ class MessagesLogicTest {
     }
 
     @Test
-    fun `active filter count ignores the chip and counts advanced conditions`() {
-        assertEquals(0, activeFilterCount(FilterSpec()))
-        // Reports are shown by default, so only hiding them counts as a filter.
-        assertEquals(1, activeFilterCount(FilterSpec(showDeliveryReports = false)))
-        assertEquals(0, activeFilterCount(FilterSpec(chip = dev.nightjar.app.data.model.FeedChip.SUSPICIOUS)))
-        assertEquals(
-            3,
-            activeFilterCount(
-                FilterSpec(
-                    classIds = setOf(ClassId.SILENT),
-                    severities = setOf(Severity.SUSPICIOUS),
-                    unreviewedOnly = true,
-                ),
-            ),
-        )
-    }
-
-    @Test
-    fun `highlight finds the first case-insensitive match`() {
-        assertEquals(2 until 5, highlightRange("123456", "345"))
-        assertEquals(0 until 3, highlightRange("Abcdef", "ABC"))
-        assertNull(highlightRange("abc", "zzz"))
-        assertNull(highlightRange("abc", " "))
-    }
-
-    @Test
     fun `filter sheet offers feed visible classes only`() {
         val classes = filterableClasses()
         assertTrue(ClassId.SILENT in classes)

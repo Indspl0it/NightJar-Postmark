@@ -1,5 +1,6 @@
 package dev.nightjar.app.notifications
 
+import android.os.SystemClock
 import dev.nightjar.app.data.repository.MuteRepository
 import dev.nightjar.app.domain.ingest.AlertSink
 import dev.nightjar.app.domain.ingest.ProcessedEvent
@@ -39,6 +40,9 @@ class NotifierAlertSink
                         detection = processed.primaryDetection,
                         muted = muteMatcher.isMuted(event.classId, event.originator, event.direction),
                         beforeFirstUnlock = !event.userUnlocked,
+                        // Time since boot, with sleep: the heads-up window must not follow the wall clock, which the
+                        // network, the user or a time zone fix can move. The event wall time stays the shown time.
+                        rateClockMs = SystemClock.elapsedRealtime(),
                     ),
                 )
             if (plan != null) notifier.post(plan)

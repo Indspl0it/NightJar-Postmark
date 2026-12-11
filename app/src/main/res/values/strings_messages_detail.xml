@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Outcome words: the result for one message. Rule action words (Allow, Hold, Block) are different on purpose. -->
+    <string name="md_outcome_shown">Shown</string>
+    <string name="md_outcome_on_hold">On hold</string>
+    <string name="md_outcome_blocked">Blocked</string>
+    <string name="md_outcome_released">Released</string>
+    <string name="md_outcome_not_shown">Not shown</string>
+    <string name="md_outcome_waiting">Waiting</string>
+    <string name="md_outcome_sent">Sent</string>
+    <string name="md_outcome_not_sent">Not sent</string>
+    <string name="md_outcome_report">Delivery report</string>
+    <string name="md_outcome_unknown">Result unknown</string>
+
+    <!-- One sentence for each outcome of this message. -->
+    <string name="md_fact_shown">This message was shown.</string>
+    <string name="md_fact_on_hold">This message is on hold. Release it or block it.</string>
+    <string name="md_fact_on_hold_fixed">This message is on hold. This type cannot be released.</string>
+    <string name="md_fact_blocked">This message was blocked.</string>
+    <string name="md_fact_released">This message was released from hold.</string>
+    <string name="md_fact_not_shown">The phone did not show this message.</string>
+    <string name="md_fact_waiting">This message is waiting. The phone did not show it.</string>
+    <string name="md_fact_sent">This message was sent from this phone.</string>
+    <string name="md_fact_not_sent">This message was not sent.</string>
+    <string name="md_fact_report">This record is a delivery report for a sent message.</string>
+    <string name="md_fact_unknown">The result for this message is unknown.</string>
+
+    <!-- The rule action for this message. Shown only when a rule acted. %1$s = Allow, Hold or Block. -->
+    <string name="md_rule_action">Rule action: %1$s</string>
+    <string name="md_rule_allow">Allow</string>
+    <string name="md_rule_hold">Hold</string>
+    <string name="md_rule_block">Block</string>
+    <string name="md_rule_no_effect">The rule action had no effect on this message.</string>
+
+    <string name="md_type_corrected">Type corrected after a second read of the message data.</string>
+    <string name="md_malformed">Malformed data. Some fields are unreadable.</string>
+
+    <!-- Detail sections: noun headings. -->
+    <string name="md_section_result">Result</string>
+    <string name="md_section_type">Type</string>
+    <string name="md_section_text">Message text</string>
+
+    <!-- Sender block. -->
+    <string name="md_sender_label">Sender</string>
+    <string name="md_sender_copy">Copy sender</string>
+    <string name="md_sender_show_full">Show full sender</string>
+    <string name="md_sender_show_short">Show short sender</string>
+
+    <!-- Parts summary. -->
+    <plurals name="md_parts">
+        <item quantity="one">%1$d part</item>
+        <item quantity="other">%1$d parts</item>
+    </plurals>
+    <string name="md_parts_span">%1$s · %2$s to %3$s</string>
+    <string name="md_parts_show">Show part times</string>
+    <string name="md_parts_hide">Hide part times</string>
+
+    <!-- Actions. -->
+    <string name="md_action_release">Release</string>
+    <string name="md_action_block">Block</string>
+    <string name="md_action_block_similar">Block similar messages</string>
+    <string name="md_action_delete">Delete</string>
+
+    <!-- Detail states. -->
+    <string name="md_loading">Message loading</string>
+    <string name="md_missing_title">Message deleted</string>
+    <string name="md_missing_body">This message is not in the list. Retention or a delete removed it.</string>
+    <string name="md_missing_action">Back to Messages</string>
+
+    <!-- Messages list. -->
+    <string name="ml_severity_cd">Severity: %1$s</string>
+
+    <!-- Empty states: each says what the filter shows and gives the next action. -->
+    <string name="ml_empty_all_title">No messages</string>
+    <string name="ml_empty_all_body">This list shows messages that the phone hides, and held, blocked and sent messages.</string>
+    <string name="ml_empty_held_title">0 on hold</string>
+    <string name="ml_empty_held_body">This filter shows messages that a Hold rule stopped. Open Protection to set a Hold rule.</string>
+    <string name="ml_empty_blocked_title">0 blocked</string>
+    <string name="ml_empty_blocked_body">This filter shows messages that a Block rule stopped. Open Protection to set a Block rule.</string>
+    <string name="ml_empty_attention_title">0 need attention</string>
+    <string name="ml_empty_attention_body">This filter shows messages on hold and suspicious messages that are not reviewed.</string>
+    <string name="ml_empty_starred_title">0 starred</string>
+    <string name="ml_empty_starred_body">This filter shows starred messages. Open a message and tap the star.</string>
+    <string name="ml_empty_search_title">0 results</string>
+    <string name="ml_empty_search_body">The search found no message. Change the search text or clear it.</string>
+    <string name="ml_empty_filter_title">0 match filters</string>
+    <string name="ml_empty_filter_body">The filters hide all messages. Clear the filters to show the full list.</string>
+    <string name="ml_empty_clear_filters">Clear filters</string>
+    <string name="ml_empty_clear_search">Clear search</string>
+    <string name="ml_error_title">List unavailable</string>
+    <string name="ml_error_body">The message database did not answer. Try again.</string>
+    <string name="ml_error_retry">Try again</string>
+
+    <!-- Messages as an inbox: the search bar, its menu, the quick chips, the count line and the Filter button. -->
+    <string name="ml_search_bar">Search messages</string>
+    <string name="ml_search_close">Close search</string>
+    <string name="ml_menu_select">Select</string>
+    <string name="ml_menu_mark_all">Mark all reviewed</string>
+    <string name="ml_quick_threats">Threats</string>
+    <string name="ml_quick_reports">Reports</string>
+    <!-- Screen reader text of a quick chip: label, then the number of messages. -->
+    <string name="ml_quick_count_cd">%1$s, %2$s</string>
+    <string name="ml_fab_filter">Filter</string>
+    <string name="ml_chips_cd">Active filters</string>
+    <string name="ml_quick_chips_cd">Quick filters</string>
+    <plurals name="ml_of_count">
+        <item quantity="one">%1$d of %2$d message</item>
+        <item quantity="other">%1$d of %2$d messages</item>
+    </plurals>
+    <plurals name="ml_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+
+    <!-- Removable filter chips. -->
+    <string name="ml_chip_sender">Sender %1$s</string>
+    <string name="ml_chip_port">Port %1$d</string>
+    <string name="ml_chip_app">App %1$s</string>
+    <string name="ml_chip_subscription">Subscription %1$d</string>
+    <string name="ml_chip_other">Other filter</string>
+    <string name="ml_chip_date_from">From %1$s</string>
+    <string name="ml_chip_date_until">Until %1$s</string>
+    <string name="ml_chip_starred">Starred</string>
+    <string name="ml_chip_to_review">To review</string>
+
+    <!-- Filter sheet. -->
+    <string name="ml_sheet_outcome">Outcome</string>
+    <string name="ml_sheet_date_week">This week</string>
+    <string name="ml_sheet_date_month">This month</string>
+    <string name="ml_sheet_date_pick">Pick dates</string>
+    <string name="ml_sheet_types_all">All %1$d</string>
+    <string name="ml_sheet_types_fewer">Fewer types</string>
+    <string name="ml_sheet_more">More</string>
+    <string name="ml_sheet_more_open">Shown</string>
+    <string name="ml_sheet_more_closed">Hidden</string>
+    <string name="ml_sheet_show">Show %1$d</string>
+    <string name="ml_sheet_show_plain">Show</string>
+    <!-- Screen reader text of the Show button: what the button does and how many messages match. -->
+    <plurals name="ml_sheet_show_cd">
+        <item quantity="one">Show %1$d message</item>
+        <item quantity="other">Show %1$d messages</item>
+    </plurals>
+
+    <!-- Date picker of the filter sheet. -->
+    <string name="ml_dates_title">Pick dates</string>
+    <string name="ml_dates_prev">Previous month</string>
+    <string name="ml_dates_next">Next month</string>
+    <string name="ml_dates_none">Pick a day</string>
+    <string name="ml_dates_has_messages">%1$s, has messages</string>
+
+    <!-- Result section: shown under the policy sentence when the Blocking switch is off and the action is Hold or Block. -->
+    <string name="md_policy_blocking_off">Blocking is off. NightJar does not hold or block new messages.</string>
+
+    <!-- Release cannot run. Each text gives the cause and the next action. The message stays on hold. -->
+    <string name="md_release_module_not_active">The module is not active, so NightJar cannot release the message. Turn on NightJar in Vector or LSPosed. Then reboot the phone. The message stays on hold.</string>
+    <string name="md_release_no_connection">NightJar has no connection to the phone service, because the app started again. The connection comes back when the next message arrives. Then release this message again. The message stays on hold.</string>
+    <string name="md_release_service_restarted">The phone service restarted. NightJar connects to it again in a moment. Then release this message again. The message stays on hold.</string>
+    <string name="md_release_not_started">NightJar could not read this message, so the release did not start. Try again. The message stays on hold.</string>
+    <string name="md_release_no_releaser">This version of NightJar cannot release messages. The message stays on hold. You can block it or delete it.</string>
+</resources>

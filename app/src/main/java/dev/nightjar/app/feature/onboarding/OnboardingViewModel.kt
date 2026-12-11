@@ -46,6 +46,8 @@ data class OnboardingUiState(
     val install: InstallUiState = InstallUiState.Idle,
     val mode: UiMode = UiMode.SIMPLE,
     val notificationsAllowed: Boolean = false,
+    /** The result of the last notification request while [notificationsAllowed] is false. */
+    val notificationPrompt: NotificationPrompt = NotificationPrompt.NOT_ASKED,
     /** "SIM 1", "SIM 1 and SIM 2" or "your SIMs" for the Ready screen. */
     val simNames: String = "",
     /** True when the Recommended preset is on after onboarding ends. Only then the Ready screen says so. */
@@ -61,6 +63,10 @@ data class OnboardingUiState(
     /** True after the user opened Vector or LSPosed in this session: the module loads after the next reboot. */
     val rebootPending: Boolean
         get() = install is InstallUiState.Success
+
+    /** True when the last check run found the module active this boot. The Ready screen says "active" only then. */
+    val moduleActive: Boolean
+        get() = checksRan && !error && action == SetupAction.CONTINUE
 
     /** The main action of the Setup screen. */
     val action: SetupAction
@@ -127,8 +133,13 @@ sealed interface OnboardingEvent {
     /** Reads the notification permission again, before the permission prompt. */
     data object RequestNotifications : OnboardingEvent
 
+    /**
+     * The answer to the notification request. [blocked] is true when the user refused and Android does not show the
+     * request again: only the system notification settings can then allow notifications.
+     */
     data class NotificationsResult(
         val granted: Boolean,
+        val blocked: Boolean = false,
     ) : OnboardingEvent
 
     /**
@@ -264,7 +275,12 @@ class OnboardingViewModel
                 }
 
                 is OnboardingEvent.NotificationsResult -> {
-                    state.update { it.copy(notificationsAllowed = event.granted) }
+                    state.update {
+                        it.copy(
+                            notificationsAllowed = event.granted,
+                            notificationPrompt = NotificationPrompt.of(event.granted, event.blocked),
+                        )
+                    }
                 }
 
                 OnboardingEvent.Resume -> {
@@ -287,7 +303,13 @@ class OnboardingViewModel
 
         private fun refreshNotifications() {
             val allowed = channels.notificationsAllowed()
-            state.update { it.copy(notificationsAllowed = allowed) }
+            state.update {
+                it.copy(
+                    notificationsAllowed = allowed,
+                    // Allowed in the system settings: the refused or blocked result is no longer true.
+                    notificationPrompt = if (allowed) NotificationPrompt.NOT_ASKED else it.notificationPrompt,
+                )
+            }
         }
 
         private fun goTo(step: OnboardingStep) {

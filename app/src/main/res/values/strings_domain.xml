@@ -68,7 +68,7 @@
     <string name="title_list_quake_tsunami">Earthquake and tsunami</string>
     <string name="title_list_cb_sim">Cell broadcast for SIM</string>
     <!-- List descriptions. The important words come first. -->
-    <string name="reason_list_malformed">{anomaly}. A damaged header like this can crash a phone.</string>
+    <string name="reason_list_malformed">{anomaly}. The cause can be a transmission fault or a message made to stop the phone service.</string>
     <string name="reason_list_binary">Data with no port. Most phones do not receive this type.</string>
     <string name="reason_list_telematic">{detail} service. Most phones do not receive this type.</string>
     <string name="reason_list_flash_empty">Empty. It shows on the screen, and Android does not save it.</string>
@@ -93,4 +93,14 @@
     <!-- The third line of a sent data message row. %1$s = app label, e.g. "Example Sender". -->
     <string name="row_sent_data_by_app">%1$s sent this message. It has no text.</string>
     <string name="row_sent_data_no_app">This message has no text.</string>
+    <string name="exp_policy_preset_allow">The {preset} preset allows this type of message.</string>
+    <string name="exp_policy_preset_hold">The {preset} preset holds this type of message.</string>
+    <string name="exp_policy_preset_block">The {preset} preset blocks this type of message.</string>
+    <string name="exp_policy_rules_allow">Your rules allow this type of message.</string>
+    <string name="exp_policy_rules_hold">Your rules hold this type of message.</string>
+    <string name="exp_policy_rules_block">Your rules block this type of message.</string>
+    <string name="exp_outcome_shown">NightJar allowed this message.</string>
+    <string name="exp_outcome_on_hold">NightJar holds this message.</string>
+    <string name="exp_outcome_blocked">NightJar blocked this message.</string>
+    <string name="exp_policy_differs">A different rule or an earlier setting applied to this message.</string>
 </resources>

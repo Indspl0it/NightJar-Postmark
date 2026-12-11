@@ -1,7 +1,6 @@
 package dev.nightjar.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
@@ -140,23 +138,21 @@ data class NjGlassBarColors(
     val content: Color,
 )
 
-/** The alpha of the accent in the selected pill: light, so the pill does not stand out too much. */
-private const val PILL_ALPHA = 0.14f
-
-/** How far the selected content moves from the accent to the text colour in dark mode (a softer accent). */
-private const val SELECTED_TO_TEXT = 0.3f
+/** How much accent the selected pill has over the bar colour. */
+private const val PILL_MIX = 0.2f
 
 /**
- * The bar colours from the NightJar [roles]. The Monet bar was too grey and its pill
- * too strong, so the bar has the card colour with a thin outline, the selected pill is the accent at 14 %, and the
- * other tabs use the muted text colour.
+ * The bar colours from the NightJar [roles]. The bar is solid `s3`, one tonal step above a card, so it stays apart from
+ * the cards that scroll under it without an outline or a shadow. The selected pill is the accent container with the
+ * content in the accent, and the other tabs use the secondary text colour. [NjGlassBarColors.border] is the bar colour:
+ * no border shows.
  */
 fun njGlassBarColors(roles: NjRoles): NjGlassBarColors =
     NjGlassBarColors(
-        container = roles.s1,
-        border = roles.line,
-        pill = roles.acc.copy(alpha = PILL_ALPHA),
-        selectedContent = if (roles.isDark) lerp(roles.acc, roles.tx, SELECTED_TO_TEXT) else roles.acc,
+        container = roles.glass,
+        border = roles.glass,
+        pill = lerp(roles.glass, roles.acc, PILL_MIX),
+        selectedContent = roles.acc,
         content = roles.mu,
     )
 
@@ -166,7 +162,7 @@ fun rememberNjGlassBarColors(): NjGlassBarColors = njGlassBarColors(NjTheme.role
 
 /**
  * The floating tab bar: 64 dp high with a 32 dp radius, solid (no blur and no see-through),
- * in the card colour with a thin outline and a soft shadow.
+ * tonal: no outline and no shadow.
  *
  * The tabs have equal widths and the same alignment. The selected pill wraps the icon and the label with
  * [NjGlassBarSpec.PillPaddingVertical] above and below and up to [NjGlassBarSpec.PillPaddingHorizontal] at the sides.
@@ -188,10 +184,8 @@ fun NjGlassBar(
             modifier
                 .fillMaxWidth()
                 .height(NjGlassBarSpec.Height)
-                .shadow(elevation = NjGlassBarSpec.Elevation, shape = shape)
-                .background(colors.container, shape)
-                .border(1.dp, colors.border, shape)
                 .clip(shape)
+                .background(colors.container)
                 .semantics { if (navigationDescription.isNotBlank()) contentDescription = navigationDescription }
                 .selectableGroup()
                 .padding(horizontal = NjGlassBarSpec.InnerPadding),

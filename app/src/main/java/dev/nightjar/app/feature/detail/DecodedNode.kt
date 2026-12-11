@@ -1,6 +1,8 @@
 package dev.nightjar.app.feature.detail
 
+import dev.nightjar.app.core.ipc.toTpduDirection
 import dev.nightjar.app.data.model.Pdu
+import dev.nightjar.contract.Direction
 import dev.nightjar.decoder.Decoders
 import dev.nightjar.decoder.Field
 
@@ -49,8 +51,15 @@ fun decoderKind(format: String?): String =
         else -> Decoders.TPDU
     }
 
-/** Decodes every PDU; a malformed part yields an error node rather than an exception. */
-fun decodePdu(pdu: Pdu): Field = Decoders.decodeBytes(decoderKind(pdu.format), pdu.bytes)
+/**
+ * Decodes one PDU; a malformed part yields an error node rather than an exception. [direction] is the direction of
+ * the message: a sent TPDU has no SMSC address, and the decoder reads it correctly only with the direction. Null
+ * lets the decoder choose the framing from the bytes. A cell broadcast page ignores the direction.
+ */
+fun decodePdu(
+    pdu: Pdu,
+    direction: Direction? = null,
+): Field = Decoders.decodeBytes(decoderKind(pdu.format), pdu.bytes, direction?.toTpduDirection())
 
 /** Concatenates the stored PDU bytes, the block the Raw tab dumps. */
 fun rawBytes(pdus: List<Pdu>): ByteArray {

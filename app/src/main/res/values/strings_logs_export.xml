@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App start: shown only when the saved settings do not load in time. -->
+    <string name="start_slow_title">Settings did not load</string>
+    <string name="start_slow_body">NightJar cannot read its saved settings. Wait, or open setup. Setup does not delete messages or rules.</string>
+    <string name="start_slow_action">Open setup</string>
+
+    <!-- Export: progress steps and the result of the last run. -->
+    <string name="export_step_prepare">Step 1 of 3: count the messages</string>
+    <string name="export_step_write">Step 2 of 3: write the messages</string>
+    <string name="export_step_finish">Step 3 of 3: close the file</string>
+    <string name="export_progress_count">%1$d of %2$d messages written</string>
+    <string name="export_done_body_saved">The file is in the folder that you selected.</string>
+    <string name="export_done_body_shared">NightJar keeps the shared file until the next export. Then NightJar deletes it.</string>
+    <string name="export_open_file">Open file</string>
+    <string name="export_share_file">Share file</string>
+    <string name="export_dismiss">Close</string>
+    <string name="export_retry">Try again</string>
+    <string name="export_failed_title">Export not completed</string>
+    <string name="export_failed_no_space">The storage is full. NightJar deleted the incomplete file. Make space, then try again.</string>
+    <string name="export_failed_no_access">NightJar does not have access to that folder. Select a different folder, then try again.</string>
+    <string name="export_failed_destination">NightJar cannot open the file that you selected. Select a different location, then try again.</string>
+    <string name="export_failed_other">NightJar cannot write the file. NightJar deleted the incomplete file. Your messages did not change.</string>
+    <string name="export_cancelled_title">Export cancelled</string>
+    <string name="export_cancelled_body">NightJar deleted the incomplete file. Your messages did not change.</string>
+    <string name="export_note_text_on">The file contains the message text.</string>
+    <string name="export_note_text_off">The file does not contain message text.</string>
+    <string name="export_note_numbers_masked">The file contains masked numbers only.</string>
+    <string name="export_note_numbers_full">The file contains full phone numbers.</string>
+    <string name="export_note_tree_on">The file contains the decoded tree, with sender and text.</string>
+
+    <!-- Logs: actions, live reading, and the states of the list. -->
+    <string name="log_copy_lines">Copy lines</string>
+    <string name="log_share_lines">Share lines</string>
+    <string name="log_share_title">Share logs</string>
+    <string name="log_share_failed">NightJar cannot prepare the log file. Try again.</string>
+    <string name="log_copied_partial">Copied the newest %1$d of %2$d lines. Use Share or Export for all lines.</string>
+    <string name="log_copy_failed">The clipboard did not accept the lines. Use Share or Export.</string>
+    <string name="log_pause">Pause</string>
+    <string name="log_resume">Resume</string>
+    <string name="log_follow">Show newest lines</string>
+    <string name="log_paused_lines">Paused · %1$s</string>
+    <string name="log_empty_title">No matching lines</string>
+    <string name="log_empty_no_level">No level is selected. Select a level.</string>
+    <string name="log_empty_levels">The log has no lines at the selected levels.</string>
+    <string name="log_empty_search">No line at the selected levels contains the search text.</string>
+    <string name="log_error_title">Log not loaded</string>
+    <string name="log_error_body">NightJar cannot read the log file. Your messages and rules did not change.</string>
+
+    <!-- Audit history: list states and paging. -->
+    <plurals name="audit_day_records">
+        <item quantity="one">%1$d record</item>
+        <item quantity="other">%1$d records</item>
+    </plurals>
+    <string name="audit_more">Show older records</string>
+    <string name="audit_window_limit">The list shows the newest %1$d records.</string>
+    <string name="audit_error_title">Audit history not loaded</string>
+    <string name="audit_error_body">NightJar cannot read the audit records. The records did not change.</string>
+    <string name="audit_empty_hint">Change a rule or a setting to add a record.</string>
+    <string name="audit_filter_empty">The list has no records of this type.</string>
+    <string name="audit_show_all">Show all records</string>
+
+    <!-- Audit history: the parts of a sentence. %1$s of each sentence is the actor: You, The preset or NightJar. -->
+    <string name="audit_subject_preset">The preset</string>
+    <string name="audit_subject_system">NightJar</string>
+    <string name="audit_rule_named">“%1$s”</string>
+    <string name="audit_rule_numbered">number %1$s</string>
+    <string name="audit_value_on">on</string>
+    <string name="audit_value_off">off</string>
+
+    <!-- Audit history: one sentence for each record. -->
+    <string name="audit_s_rule_create">%1$s created the rule %2$s.</string>
+    <string name="audit_s_rule_create_plain">%1$s created a rule.</string>
+    <string name="audit_s_rule_update">%1$s changed the rule %2$s.</string>
+    <string name="audit_s_rule_update_plain">%1$s changed a rule.</string>
+    <string name="audit_s_rule_on">%1$s turned on the rule %2$s.</string>
+    <string name="audit_s_rule_on_plain">%1$s turned on a rule.</string>
+    <string name="audit_s_rule_off">%1$s turned off the rule %2$s.</string>
+    <string name="audit_s_rule_off_plain">%1$s turned off a rule.</string>
+    <string name="audit_s_rules_replace">%1$s replaced all rules.</string>
+    <string name="audit_s_rule_delete">%1$s deleted the rule %2$s.</string>
+    <string name="audit_s_rule_delete_plain">%1$s deleted a rule.</string>
+    <string name="audit_s_rule_reorder">%1$s changed the order of the rules.</string>
+    <string name="audit_s_preset_from_to">%1$s changed the protection preset from %2$s to %3$s.</string>
+    <string name="audit_s_preset_to">%1$s set the protection preset to %2$s.</string>
+    <string name="audit_s_preset_plain">%1$s changed the protection preset.</string>
+    <string name="audit_s_class_from_to">%1$s changed the action for %2$s from %3$s to %4$s.</string>
+    <string name="audit_s_class_to">%1$s set the action for %2$s to %3$s.</string>
+    <string name="audit_s_class">%1$s changed the action for %2$s.</string>
+    <string name="audit_s_class_plain">%1$s changed the action for a message type.</string>
+    <string name="audit_s_safe_mode_on">%1$s turned on safe mode.</string>
+    <string name="audit_s_safe_mode_off">%1$s turned off safe mode.</string>
+    <string name="audit_s_release">%1$s released a held message.</string>
+    <string name="audit_s_block_held">%1$s blocked a held message.</string>
+    <string name="audit_s_delete_messages">%1$s deleted messages.</string>
+    <string name="audit_s_delete_all">%1$s deleted all data.</string>
+    <plurals name="audit_s_export">
+        <item quantity="one">%1$s exported %2$s message as %3$s.</item>
+        <item quantity="other">%1$s exported %2$s messages as %3$s.</item>
+    </plurals>
+    <string name="audit_s_export_plain">%1$s exported messages.</string>
+    <string name="audit_s_module_install">%1$s installed the module.</string>
+    <string name="audit_s_module_update">%1$s updated the module.</string>
+    <string name="audit_s_module_remove">%1$s uninstalled the module.</string>
+    <string name="audit_s_firewall_on">%1$s turned on blocking.</string>
+    <string name="audit_s_firewall_off">%1$s turned off blocking.</string>
+    <string name="audit_s_outgoing_block">%1$s blocked sending for the app %2$s.</string>
+    <string name="audit_s_outgoing_block_plain">%1$s blocked sending for an app.</string>
+    <string name="audit_s_outgoing_unblock">%1$s allowed sending for the app %2$s.</string>
+    <string name="audit_s_outgoing_unblock_plain">%1$s allowed sending for an app.</string>
+    <string name="audit_s_known_add">%1$s marked the sender %2$s as known.</string>
+    <string name="audit_s_known_add_plain">%1$s marked a sender as known.</string>
+    <string name="audit_s_known_remove">%1$s deleted the known sender %2$s.</string>
+    <string name="audit_s_known_remove_plain">%1$s deleted a known sender.</string>
+    <string name="audit_s_trust_add">%1$s trusted the app %2$s.</string>
+    <string name="audit_s_trust_add_plain">%1$s trusted an app.</string>
+    <string name="audit_s_trust_remove">%1$s removed trust from the app %2$s.</string>
+    <string name="audit_s_trust_remove_plain">%1$s removed trust from an app.</string>
+    <string name="audit_s_setting_from_to">%1$s changed the setting %2$s from %3$s to %4$s.</string>
+    <string name="audit_s_setting_to">%1$s set the setting %2$s to %3$s.</string>
+    <string name="audit_s_setting">%1$s changed the setting %2$s.</string>
+    <string name="audit_s_setting_plain">%1$s changed a setting.</string>
+    <string name="audit_s_self_test">%1$s ran the self-test.</string>
+    <string name="audit_s_phone_restart">%1$s restarted the phone service.</string>
+    <string name="audit_s_unknown">%1$s did the action %2$s.</string>
+    <string name="audit_s_unknown_target">%1$s did the action %2$s on %3$s.</string>
+</resources>

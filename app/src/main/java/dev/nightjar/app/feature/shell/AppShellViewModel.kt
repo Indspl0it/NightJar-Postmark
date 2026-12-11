@@ -17,7 +17,9 @@ import dev.nightjar.app.domain.text.simNames
 import dev.nightjar.app.feature.protection.OtaMonitor
 import dev.nightjar.app.feature.protection.ProtectionMonitor
 import dev.nightjar.app.notifications.NotificationChannels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +53,13 @@ data class AppShellUiState(
      * it only goes from true to false: a finished onboarding is not shown again.
      */
     val startOnboarding: Boolean? = null,
+    /**
+     * True when the settings read for the start destination failed and no read is running. [startOnboarding] is then
+     * still null: the app does not guess between setup and Home. The start screen shows the failure with "Try again"
+     * ([AppShellViewModel.retryStartRoute]) and the way to setup. False again while a retry runs and after a read that
+     * gives the start destination.
+     */
+    val startReadFailed: Boolean = false,
     val report: ProtectionReport? = null,
     val banner: ShellBanner? = null,
     val heroTitle: String = "",
@@ -85,19 +94,18 @@ class AppShellViewModel
         /** "SIM 1", "SIM 1 and SIM 2" or "your SIMs" for the hero copy. Read off the main thread (binder). */
         private val simNames = MutableStateFlow(strings.get(TextKey.MSG_UNKNOWN_SUBS))
 
+        /** The running read of the start destination. Only the main thread reads and writes it. */
+        private var startRead: Job? = null
+
         init {
             viewModelScope.launch { readSimNames() }
-            viewModelScope.launch {
-                // A store that cannot be read shows the first-run flow: skipping it would leave a new user with no
-                // root, no module and no explanation.
-                val snapshot = runCatching { settings.current() }.getOrNull()
-                state.update { it.copy(startOnboarding = snapshot?.onboardingDone?.not() ?: true) }
-            }
+            readStartRoute()
             viewModelScope.launch {
                 // One-way latch: a finished onboarding switches the graph to the shell. The default snapshot emitted
-                // before DataStore's first read is `onboardingDone = false`, so only `true` is acted on.
+                // before DataStore's first read is `onboardingDone = false`, so only `true` is acted on. A store that
+                // becomes readable after a failed read also ends the failure here.
                 settings.settings.collect { snapshot ->
-                    if (snapshot.onboardingDone) state.update { it.copy(startOnboarding = false) }
+                    if (snapshot.onboardingDone) state.update { it.copy(startOnboarding = false, startReadFailed = false) }
                 }
             }
             viewModelScope.launch {
@@ -136,6 +144,42 @@ class AppShellViewModel
                 }
             }
             viewModelScope.launch { checkOta() }
+        }
+
+        /**
+         * Reads the settings one time to find the start destination: setup, or Home when setup is done.
+         *
+         * A read that fails does not choose setup: a user who finished setup would get the first-run flow again with
+         * no reason given. The failure goes to [AppShellUiState.startReadFailed], and the start screen offers
+         * [retryStartRoute] and setup. Only one read runs at a time.
+         */
+        private fun readStartRoute() {
+            if (startRead?.isActive == true) return
+            startRead =
+                viewModelScope.launch {
+                    state.update { it.copy(startReadFailed = false) }
+                    try {
+                        val onboardingDone = settings.current().onboardingDone
+                        state.update {
+                            // The latch can be faster than this read. A finished onboarding is never shown again.
+                            val start = if (it.startOnboarding == false) false else !onboardingDone
+                            it.copy(startOnboarding = start, startReadFailed = false)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The cause is an I/O fault of the settings file. The screen needs only the fact.
+                        state.update { if (it.startOnboarding == null) it.copy(startReadFailed = true) else it }
+                    }
+                }
+        }
+
+        /**
+         * "Try again" of the start screen after a failed settings read. It does nothing while a read runs or when the
+         * start destination is known.
+         */
+        fun retryStartRoute() {
+            if (state.value.startOnboarding == null) readStartRoute()
         }
 
         /**

@@ -18,7 +18,14 @@ internal fun checkTone(
     state: HealthCheckState,
 ): CheckTone =
     when (state) {
-        HealthCheckState.OK -> CheckTone(roles.ok, NjIcons.Check, R.string.health_x_state_ok)
-        HealthCheckState.WARNING -> CheckTone(roles.amb, NjIcons.Diamond, R.string.onb_check_warning)
-        HealthCheckState.FAILED -> CheckTone(roles.hi, NjIcons.Warning, R.string.onb_check_failed)
+        // No severity hue on a check: the icon and the label give the state. A check that is not OK uses the full
+        // text colour, an OK check uses the muted colour, so the open checks stand out by weight.
+        HealthCheckState.OK -> CheckTone(roles.mu, NjIcons.Check, R.string.health_x_state_ok)
+
+        HealthCheckState.WARNING -> CheckTone(roles.tx, NjIcons.Diamond, R.string.onb_check_warning)
+
+        HealthCheckState.FAILED -> CheckTone(roles.tx, NjIcons.Warning, R.string.onb_check_failed)
+
+        // No result is not a fault: the quietest text colour, the info glyph and the word "Unknown".
+        HealthCheckState.UNKNOWN -> CheckTone(roles.tx3, NjIcons.Info, R.string.health_check_unknown)
     }

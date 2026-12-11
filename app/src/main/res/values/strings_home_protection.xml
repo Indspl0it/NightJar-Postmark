@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home: status header. The state lines are "thing: state". -->
+    <string name="hp_status_starting_title">Starting</string>
+    <string name="hp_status_starting_body">NightJar reads the module state.</string>
+    <string name="hp_proof_module_live">Module: live</string>
+    <string name="hp_proof_module_fault">Module: no contact since the last restart</string>
+    <string name="hp_proof_capture_live">Capture hooks: live</string>
+    <string name="hp_proof_capture_fault">Capture hooks: failed</string>
+    <!-- %1$s = the technical name of the hook that failed. -->
+    <string name="hp_proof_capture_fault_hook">Capture hooks: failed at %1$s</string>
+    <string name="hp_proof_capture_unknown">Capture hooks: unknown</string>
+    <string name="hp_proof_blocking_on">Blocking: on</string>
+    <string name="hp_proof_blocking_off">Blocking: off</string>
+    <string name="hp_proof_blocking_paused">Blocking: paused by safe mode</string>
+    <string name="hp_proof_blocking_absent">Blocking: absent on this phone</string>
+    <string name="hp_proof_blocking_unknown">Blocking: unknown</string>
+
+    <!-- Home: needs attention. -->
+    <!-- %1$d = rows on screen, %2$d = rows in the whole list. -->
+    <string name="hp_attention_shown_of">%1$d of %2$d</string>
+    <string name="hp_attention_held">Held</string>
+    <string name="hp_attention_open">Open message</string>
+
+    <!-- Home: charts. -->
+    <string name="hp_messages_title">Messages</string>
+    <string name="hp_range_7">7 days</string>
+    <string name="hp_range_30">30 days</string>
+    <string name="hp_range_cd">Range</string>
+    <!-- %1$d = count, %2$s = the range, for example "7 days". -->
+    <plurals name="hp_summary_total">
+        <item quantity="one">%1$d message in %2$s</item>
+        <item quantity="other">%1$d messages in %2$s</item>
+    </plurals>
+    <plurals name="hp_summary_calm">
+        <item quantity="one">%1$d message needs no action.</item>
+        <item quantity="other">%1$d messages need no action.</item>
+    </plurals>
+    <string name="hp_chart_cd">Messages for each day, split into shown, held and blocked</string>
+    <plurals name="hp_chart_max">
+        <item quantity="one">Highest day: %1$d message</item>
+        <item quantity="other">Highest day: %1$d messages</item>
+    </plurals>
+    <!-- %1$s = the date, then the three counts. -->
+    <string name="hp_chart_day">%1$s: %2$d shown, %3$d held, %4$d blocked</string>
+    <string name="hp_chart_day_empty">%1$s: 0 messages</string>
+    <string name="hp_chart_open_day">Open day</string>
+    <string name="hp_outcome_shown">Shown</string>
+    <string name="hp_outcome_held">Held</string>
+    <string name="hp_outcome_blocked">Blocked</string>
+    <string name="hp_classes_title">Message classes</string>
+    <plurals name="hp_classes_other">
+        <item quantity="one">%1$d more class</item>
+        <item quantity="other">%1$d more classes</item>
+    </plurals>
+    <!-- Sub-line parts of a class or SIM row. Only a part with a count above zero shows. -->
+    <string name="hp_part_held">%1$d held</string>
+    <string name="hp_part_blocked">%1$d blocked</string>
+    <string name="hp_sims_title">SIM cards</string>
+    <string name="hp_sim_unknown">Unknown SIM</string>
+    <string name="hp_open_in_messages">Open in Messages</string>
+    <!-- %1$s = the range, for example "7 days". -->
+    <string name="hp_range_empty">0 messages in %1$s.</string>
+    <string name="hp_limit">Counts exclude regular SMS and delivery reports.</string>
+
+    <!-- Home: empty and error states. -->
+    <string name="hp_empty_title">0 messages recorded</string>
+    <string name="hp_empty_body_live">The module is live. Run a self-test to make sure that NightJar records messages.</string>
+    <string name="hp_empty_body_inactive">The module is inactive. NightJar records messages after the module starts.</string>
+    <string name="hp_empty_body_starting">NightJar records each hidden message that the phone receives.</string>
+    <string name="hp_error_title">Message counts unavailable</string>
+    <string name="hp_error_body">NightJar could not read the message database.</string>
+
+    <!-- Protection: the effects of the active preset, in plain words. -->
+    <string name="hp_prot_effects_title">Active actions</string>
+    <string name="hp_prot_effects_block">Blocks</string>
+    <string name="hp_prot_effects_hold">Holds</string>
+    <string name="hp_prot_effects_notify">Allows and notifies</string>
+    <string name="hp_prot_effects_none">None</string>
+    <plurals name="hp_prot_effects_allow">
+        <item quantity="one">Allows %1$d other class.</item>
+        <item quantity="other">Allows %1$d other classes.</item>
+    </plurals>
+    <string name="hp_prot_malformed_note">Malformed SMS: blocked. A carrier error can also cause a malformed SMS. NightJar keeps a record of each blocked message.</string>
+    <string name="hp_prot_blocking_off_note">Blocking is off. NightJar records messages and applies no hold or block.</string>
+    <string name="hp_prot_classes_title">Message classes</string>
+
+    <!-- Protection: what enforcement can do on this phone. -->
+    <string name="hp_prot_avail_title">Enforcement</string>
+    <string name="hp_prot_avail_hooks_live">Blocking hooks: live</string>
+    <string name="hp_prot_avail_hooks_live_sub">The module can hold and block messages on this phone.</string>
+    <string name="hp_prot_avail_hooks_absent">Blocking hooks: absent on this phone</string>
+    <string name="hp_prot_avail_hooks_absent_sub">NightJar records messages. Hold and Block have no effect on this phone.</string>
+    <string name="hp_prot_avail_hooks_unknown">Blocking hooks: unknown</string>
+    <string name="hp_prot_avail_hooks_unknown_sub">The module is inactive, so NightJar cannot read the hook state.</string>
+    <string name="hp_prot_avail_boot">Before the first unlock: last saved rules</string>
+    <string name="hp_prot_avail_boot_sub">The module applies the rules that it saved last. NightJar shows the recorded messages after the unlock.</string>
+    <plurals name="hp_prot_avail_no_hook">
+        <item quantity="one">%1$d class without Hold or Block</item>
+        <item quantity="other">%1$d classes without Hold or Block</item>
+    </plurals>
+    <!-- %1$s = the class names. -->
+    <string name="hp_prot_avail_no_hook_sub">The module has no hook to stop these classes: %1$s.</string>
+
+    <!-- Home: dashboard labels. One to three words each. -->
+    <string name="hp_today">Today</string>
+    <string name="hp_chip_module">Module</string>
+    <string name="hp_chip_capture">Capture</string>
+    <string name="hp_chip_blocking">Blocking</string>
+    <string name="hp_stat_total">Total</string>
+    <string name="hp_hidden_title">Hidden messages</string>
+
+    <!-- Protection: action counts and enforcement values. -->
+    <string name="hp_prot_count_block">Block</string>
+    <string name="hp_prot_count_hold">Hold</string>
+    <string name="hp_prot_count_notify">Notify</string>
+    <string name="hp_prot_count_allow">Allow</string>
+    <string name="hp_prot_hooks">Blocking hooks</string>
+    <string name="hp_prot_state_live">Live</string>
+    <string name="hp_prot_state_absent">Absent</string>
+    <string name="hp_prot_state_unknown">Unknown</string>
+    <string name="hp_prot_boot">Before unlock</string>
+    <string name="hp_prot_boot_value">Saved rules</string>
+    <string name="hp_prot_record_only">Record only</string>
+    <!-- %1$s = the action, %2$d = the count of classes with that action. -->
+    <string name="hp_prot_count_cd">%1$s: %2$d</string>
+    <string name="hp_live">Live</string>
+    <string name="hp_inactive">Not active</string>
+    <plurals name="hp_sims">
+        <item quantity="one">%1$d SIM</item>
+        <item quantity="other">%1$d SIMs</item>
+    </plurals>
+    <string name="hp_sim_quiet">Quiet</string>
+    <!-- %1$s = the time of the last message today. -->
+    <string name="hp_sim_last">Last %1$s</string>
+    <!-- %1$d = full days since the last message. "d" is the unit day. -->
+    <string name="hp_sim_quiet_days">Quiet %1$d d</string>
+    <string name="hp_sim_counts">%1$d shown · %2$d held · %3$d blocked</string>
+    <!-- Screen reader. %1$s = the SIM, %2$d = messages today, %3$s = the last-message tag. -->
+    <string name="hp_sim_cd">%1$s. Today: %2$d. %3$s.</string>
+    <string name="hp_four_weeks">4 weeks</string>
+    <string name="hp_today_lower">today</string>
+    <string name="hp_protection">Protection</string>
+    <string name="hp_word_on">On</string>
+    <string name="hp_word_off">Off</string>
+    <string name="hp_word_paused">Paused</string>
+    <string name="hp_word_absent">Not available</string>
+    <string name="hp_word_unknown">Unknown</string>
+    <string name="hp_checks">Checks</string>
+    <!-- %1$d = live checks, %2$d = all checks. -->
+    <string name="hp_checks_live">%1$d of %2$d live</string>
+    <string name="hp_week_title">Last 7 days</string>
+    <string name="hp_week_link">Messages</string>
+    <!-- %1$d = the count of messages that need attention. -->
+    <string name="hp_attention_all">All %1$d</string>
+    <string name="hp_filter_messages">Filter messages</string>
+</resources>

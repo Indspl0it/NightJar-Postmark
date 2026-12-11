@@ -28,10 +28,12 @@ import dev.nightjar.app.domain.model.ConcatInfo
 import dev.nightjar.app.domain.model.EventFacts
 import dev.nightjar.app.domain.model.EventFlags
 import dev.nightjar.app.domain.model.ExtraSubtype
+import dev.nightjar.app.domain.protection.ProtectionReport
 import dev.nightjar.app.domain.text.DateFormatter
 import dev.nightjar.app.domain.text.Explainer
+import dev.nightjar.app.domain.text.TextKey
 import dev.nightjar.app.feature.classify.QuarantineReleaser
-import dev.nightjar.app.feature.classify.ReleaseOutcome
+import dev.nightjar.app.feature.firewall.FirewallPort
 import dev.nightjar.app.feature.rules.verdictLabelRes
 import dev.nightjar.app.ui.components.NjAction
 import dev.nightjar.app.ui.components.TraceRow
@@ -39,23 +41,26 @@ import dev.nightjar.app.ui.components.traceRows
 import dev.nightjar.contract.CbChannels
 import dev.nightjar.contract.ClassId
 import dev.nightjar.contract.Direction
-import dev.nightjar.contract.Fate
 import dev.nightjar.contract.Severity
 import dev.nightjar.contract.Transport
-import dev.nightjar.contract.Verdict
 import dev.nightjar.rules.EnforcementMatrix
+import dev.nightjar.rules.RulesConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,6 +73,9 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.jvm.JvmSuppressWildcards
+
+/** Joins the values of one compact data line. */
+internal const val DATA_SEPARATOR = " \u00b7 "
 
 /** Parts still missing from a concatenated message; never negative when the payload over-reports (07). */
 fun partsWaiting(
@@ -151,6 +159,31 @@ data class DetailView(
     val buttons: List<DetailButton> = listOf(DetailButton.DELETE),
     /** Legacy debug flag (always false in current builds): the header shows a "Debug test" badge. */
     val debugTest: Boolean = false,
+    /** What happened to this message. The header tag and the Result sentence both read it. */
+    val outcome: MessageOutcome = MessageOutcome.UNKNOWN,
+    /** The action a rule gave this message; null when no rule acted. */
+    val ruleAction: RuleAction? = null,
+    /** True when the app read the data again and changed the type that the module sent. */
+    val typeCorrected: Boolean = false,
+    /** True when the decoder found a format error in the message data. */
+    val malformed: Boolean = false,
+    /** The date and time of the message, for the header. */
+    val timeText: String = "",
+    /**
+     * What the active preset or the user's rules do with this type of message now, as one or two sentences for the
+     * Result section. Empty for a sent message and a delivery report, and when the rules cannot be read.
+     */
+    val policyText: String = "",
+    /** True when [policyText] names Hold or Block, but the Blocking switch is off. */
+    val policyNotEnforced: Boolean = false,
+    /** The Addresses group after the sender: recipient, service centre, SIM with transport, and app. */
+    val addresses: List<DetailFact> = emptyList(),
+    /** The "UDH · WSP" group: port, content type, parts, the safety limit and the OTA command header. */
+    val headers: List<DetailFact> = emptyList(),
+    /** [policyText] as data: the action word and the preset name, for example "Block · Recommended". */
+    val policyData: String = "",
+    /** True when the sender is in the user's list of known senders. */
+    val senderKnown: Boolean = false,
 )
 
 data class DetailUiState(
@@ -167,11 +200,21 @@ data class DetailUiState(
     val selectedField: DecodedNode? = null,
 )
 
-/** What the detail flow combines for each emission: the message, the number masking and the delivery-report links. */
-private data class DetailInputs(
+/**
+ * What the detail flow combines for each emission: the message, the number masking, the delivery-report links and
+ * the rules of the Protection screen.
+ */
+internal data class DetailInputs(
     val detail: MessageDetail?,
     val display: NumberDisplay,
     val delivery: DeliveryContext,
+    val rules: ActiveRules?,
+)
+
+/** The rule snapshot and the Blocking switch, as the Protection screen reads them. */
+internal data class ActiveRules(
+    val config: RulesConfig,
+    val blockingOn: Boolean,
 )
 
 /** One-off effects of Detail. */
@@ -213,6 +256,9 @@ sealed interface DetailAction {
     data object CopyText : DetailAction
 
     data object CopyHex : DetailAction
+
+    /** Copies the sender as the screen shows it, so the number display setting still applies. */
+    data object CopySender : DetailAction
 
     data object AskDelete : DetailAction
 
@@ -258,6 +304,14 @@ sealed interface DetailAction {
     ) : DetailAction
 }
 
+/** The two lists that an action of the detail screen adds to: known senders and trusted apps. */
+class DetailLists
+    @Inject
+    constructor(
+        val knownOriginators: KnownOriginatorRepository,
+        val trustedPackages: TrustedPackageRepository,
+    )
+
 /**
  *
  * The stored [MessageDetail] is assembled once per emission; copy comes from [Explainer] with the same [EventFacts]
@@ -271,12 +325,12 @@ class DetailViewModel
         savedState: SavedStateHandle,
         @ApplicationContext private val context: Context,
         private val messages: MessageRepository,
-        private val knownOriginators: KnownOriginatorRepository,
-        private val trustedPackages: TrustedPackageRepository,
+        private val lists: DetailLists,
         private val settings: SettingsStore,
         private val explainer: Explainer,
-        private val dates: DateFormatter,
+        private val viewBuilder: DetailViewBuilder,
         private val releasers: Set<@JvmSuppressWildcards QuarantineReleaser>,
+        private val firewall: FirewallPort,
     ) : ViewModel() {
         private val target = MutableStateFlow<Long?>(savedState.get<Long>("messageId"))
 
@@ -286,12 +340,17 @@ class DetailViewModel
         private val events = MutableSharedFlow<DetailEvent>(extraBufferCapacity = 8)
         val eventFlow: SharedFlow<DetailEvent> = events.asSharedFlow()
 
-        private val timeFormat: DateTimeFormatter =
-            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
-
-        /** The time of a timeline step, with seconds. */
-        private val clockFormat: DateTimeFormatter =
-            DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
+        /**
+         * The active rules, from the port that the Protection screen reads, so both screens name the same action
+         * and preset. The view is built again when the preset, a class action or the Blocking switch changes, so
+         * the policy line of an open message stays true. The database and the preferences are read off the main
+         * thread. Null when the rules cannot be read: the screen then shows the message without a policy line.
+         */
+        private val activeRules: Flow<ActiveRules?> =
+            combine<RulesConfig, Boolean, ActiveRules?>(firewall.rules, firewall.blockingOn) { config, on -> ActiveRules(config, on) }
+                .distinctUntilChanged()
+                .catch { emit(null) }
+                .flowOn(Dispatchers.IO)
 
         init {
             viewModelScope.launch {
@@ -305,17 +364,21 @@ class DetailViewModel
                             messages.observe(id),
                             settings.settings.map { it.maskNumbers }.distinctUntilChanged(),
                             messages.observeDeliveryContext(id),
-                        ) { detail, mask, delivery -> DetailInputs(detail, NumberDisplay.forSetting(mask), delivery) }
-                    }.collect { (detail, display, delivery) ->
+                            activeRules,
+                        ) { detail, mask, delivery, rules ->
+                            DetailInputs(detail, NumberDisplay.forSetting(mask), delivery, rules)
+                        }
+                    }.collect { inputs ->
+                        val detail = inputs.detail
                         if (detail == null) {
                             state.update { it.copy(loading = false, deleted = true, view = null) }
                         } else {
                             val known =
                                 detail.originator?.let {
-                                    runCatching { knownOriginators.isKnown(it) }.getOrDefault(false)
+                                    runCatching { lists.knownOriginators.isKnown(it) }.getOrDefault(false)
                                 } ?: false
                             // Decoding every PDU is CPU work that has no place on the main thread.
-                            val view = withContext(Dispatchers.Default) { detail.toView(known, display, delivery) }
+                            val view = withContext(Dispatchers.Default) { viewBuilder.build(detail, known, inputs, releasers.isNotEmpty()) }
                             state.update {
                                 it.copy(
                                     loading = false,
@@ -473,6 +536,12 @@ class DetailViewModel
                     viewModelScope.launch { events.emit(DetailEvent.Copy(view.hex)) }
                 }
 
+                DetailAction.CopySender -> {
+                    view.originatorText?.takeIf { it.isNotBlank() }?.let { sender ->
+                        viewModelScope.launch { events.emit(DetailEvent.Copy(sender)) }
+                    }
+                }
+
                 DetailAction.OpenRule -> {
                     viewModelScope.launch { events.emit(DetailEvent.OpenRule(view.id)) }
                 }
@@ -504,7 +573,7 @@ class DetailViewModel
             viewModelScope.launch {
                 val added =
                     runCatching {
-                        knownOriginators.add(
+                        lists.knownOriginators.add(
                             originator,
                             if (prefix) KnownOriginatorKind.PREFIX else KnownOriginatorKind.EXACT,
                         )
@@ -520,7 +589,7 @@ class DetailViewModel
 
         private fun undoMarkExpected(id: Long) {
             viewModelScope.launch {
-                runCatching { knownOriginators.remove(id) }
+                runCatching { lists.knownOriginators.remove(id) }
                 events.emit(DetailEvent.Snack(context.getString(R.string.detail_mark_expected_undone)))
             }
         }
@@ -530,7 +599,7 @@ class DetailViewModel
             // Store the app label too. appName gives the package name back when the app has no label.
             val label = explainer.appName(pkg).takeIf { it != pkg }
             viewModelScope.launch {
-                val saved = runCatching { trustedPackages.add(pkg, label) }.isSuccess
+                val saved = runCatching { lists.trustedPackages.add(pkg, label) }.isSuccess
                 events.emit(DetailEvent.Snack(context.getString(if (saved) R.string.detail_trusted else R.string.detail_save_failed)))
             }
         }
@@ -538,429 +607,32 @@ class DetailViewModel
         /**
          * → re-injection through the payload (05); honest failure when nothing is bound. A released message
          * is marked released at once, so the screen leaves the held state without waiting for the payload event. A
-         * failure shows the text of its code, never the code (APPDATA-X03).
+         * failure shows the text of its code, never the code (APPDATA-X03). When the release cannot run at all, the
+         * text gives the cause and the next action ([ReleaseBlocker]).
          */
         private fun release(view: DetailView) {
-            val releaser = releasers.firstOrNull()
-            if (releaser == null) {
-                viewModelScope.launch {
-                    events.emit(DetailEvent.Snack(context.getString(R.string.detail_release_unavailable)))
-                }
-                return
-            }
             viewModelScope.launch {
-                when (val outcome = runCatching { releaser.release(view.id) }.getOrNull()) {
-                    is ReleaseOutcome.Released -> {
+                when (val attempt = attemptRelease(releasers, view.id) { refreshedProtection() }) {
+                    ReleaseAttempt.Released -> {
                         runCatching { messages.setQuarantineState(view.id, quarantined = false) }
+                            .onFailure { if (it is CancellationException) throw it }
                         events.emit(DetailEvent.Snack(context.getString(R.string.detail_released)))
                     }
 
-                    is ReleaseOutcome.Failed -> {
-                        events.emit(DetailEvent.Snack(context.getString(releaseFailureRes(outcome.reason))))
-                    }
-
-                    null -> {
-                        events.emit(DetailEvent.Snack(context.getString(R.string.detail_release_unavailable)))
+                    is ReleaseAttempt.NotReleased -> {
+                        events.emit(DetailEvent.Snack(context.getString(attempt.text)))
                     }
                 }
             }
         }
 
-        private fun MessageDetail.toView(
-            known: Boolean,
-            display: NumberDisplay,
-            delivery: DeliveryContext,
-        ): DetailView {
-            val event = toEventFacts()
-            val profile = ClassRegistry.of(classId)
-            // Release shows only with a bound releaser and a releasable class.
-            val releasable = canRelease(isQuarantined, ClassRegistry.isReleasable(classId), releasers.isNotEmpty())
-            val raw = rawBytes(pdus)
-            val decoded =
-                buildList {
-                    var base = 0
-                    pdus.forEachIndexed { index, pdu ->
-                        val nodes = flattenFields(decodePdu(pdu))
-                        if (pdus.size > 1) {
-                            add(
-                                DecodedNode(
-                                    context.getString(R.string.detail_part, index + 1),
-                                    null,
-                                    base,
-                                    pdu.bytes.size,
-                                    0,
-                                    null,
-                                ),
-                            )
-                            addAll(nodes.map { it.copy(offset = it.offset + base, depth = it.depth + 1) })
-                        } else {
-                            addAll(nodes)
-                        }
-                        base += pdu.bytes.size
-                    }
-                }
-            val evidence = evidenceOf(decoded)
-            val storedTrace = trace
-            val traceRowsList =
-                buildList {
-                    addAll(traceRows(storedTrace.map { Triple(it.stage, it.tNanos, it.detail) }))
-                    ackResult?.let {
-                        add(
-                            TraceRow(
-                                stage = context.getString(R.string.detail_ack),
-                                relative = "",
-                                detail = context.getString(R.string.detail_result, it),
-                            ),
-                        )
-                    }
-                    add(
-                        TraceRow(
-                            stage = context.getString(R.string.detail_fate),
-                            relative = "",
-                            detail = explainer.fateText(event),
-                        ),
-                    )
-                }
-            return DetailView(
-                id = id,
-                eventId = eventId,
-                // Re-worded from the event, so a row stored under the old title reads like a new one.
-                title = explainer.title(event),
-                classId = classId,
-                severity = severity,
-                isQuarantined = isQuarantined,
-                isStarred = isStarred,
-                isReviewed = isReviewed,
-                explanation = explainer.explanation(event),
-                detections = detections.map { it.summary },
-                facts = facts(event, known, display),
-                fateText = explainer.fateText(event),
-                raw = raw,
-                hex = raw.joinToString("") { "%02X".format(it) },
-                decoded = decoded,
-                trace = traceRowsList,
-                parts = arriveRows(parts, receivedAtWall),
-                partsWaiting = partsWaiting(partsTotal, partsHave),
-                purgeText = purgeAt?.let { dates.date(it) },
-                links = listOfNotNull(releasedFrom).map { it.toLinked() } + releasedTo.map { it.toLinked() },
-                siblings = siblings.map { it.toLinked() },
-                primary =
-                    if (isQuarantined) {
-                        if (releasable) PrimaryAction.RELEASE else PrimaryAction.NONE
-                    } else {
-                        profile.primary
-                    },
-                secondary = profile.secondary,
-                canRelease = releasable,
-                originator = originator,
-                originatorText = formatNumber(originator, display),
-                // B4: the app that trust covers, chosen like the classifier chooses it (null hides "Trust app").
-                packageName = TrustedApps.target(direction, classId, callingPackage, consumerPackage),
-                text = textBody,
-                family = profile.family,
-                simLabel = if (slot >= 0) context.getString(R.string.detail_sim_slot, slot + 1) else null,
-                actionBadge = actionBadgeOf(verdict, isQuarantined, fate, direction, delivery),
-                senderLine = senderLine(formatNumber(originator, display), receivedAtWall),
-                evidence = evidenceRows(evidence, destPort, formatNumber(smsc, display)) + otaHeaderRows(simOtaHeader),
-                formatErrors =
-                    evidence.formatErrors.map { context.getString(R.string.detail_x_format_error, it.field, it.message) },
-                anomalies = anomalyRows(anomalies, severity) { context.getString(it) },
-                extraMatches = extraMatchRows(event),
-                timeline = timelineOf(this, event, delivery),
-                buttons = detailButtonsFor(isQuarantined, releasable, direction, fate, !EnforcementMatrix.noOwnEnforcementPoint(classId)),
-                debugTest = debugInjected,
-            )
-        }
-
         /**
-         * "Other matching types": each entry gets the title that its class and subtype would give. An entry for a
-         * class that this app does not know, or a title that fails, shows the entry as it came.
+         * The protection report, read again after a failed release. It tells the two causes of "no connection" apart
+         * ([attemptRelease]): the module is not active in this boot, or only this app process lost its connection. A
+         * failed refresh keeps the previous report.
          */
-        private fun extraMatchRows(event: EventFacts): List<ExtraMatchRow> =
-            event.extraSubtypes.distinct().map { entry ->
-                val match = ExtraSubtype.parse(entry, event.classId)
-                val title =
-                    match.classId?.let { classId ->
-                        runCatching {
-                            explainer.title(
-                                event.copy(
-                                    classId = classId,
-                                    subtype = match.subtype,
-                                    extraSubtypes = emptyList(),
-                                    anomalies = emptyList(),
-                                ),
-                            )
-                        }.getOrNull()
-                    }
-                ExtraMatchRow(text = title?.takeIf { it.isNotBlank() } ?: entry, code = entry)
-            }
-
-        /** The header badge: on hold, blocked or allowed. A sent message and a delivery report have none. */
-        private fun actionBadgeOf(
-            verdict: Verdict,
-            quarantined: Boolean,
-            fate: Fate,
-            direction: Direction,
-            delivery: DeliveryContext,
-        ): NjAction? =
-            when {
-                direction == Direction.OUT || delivery.status != null || delivery.reportOf != null -> null
-                outcomeTone(verdict, quarantined, fate) == TimelineTone.HOLD -> NjAction.HOLD
-                outcomeTone(verdict, quarantined, fate) == TimelineTone.BLOCK -> NjAction.BLOCK
-                else -> NjAction.ALLOW
-            }
-
-        private fun senderLine(
-            sender: String?,
-            wallMs: Long,
-        ): String {
-            val time = formatDateTime(wallMs)
-            return if (sender.isNullOrBlank()) time else context.getString(R.string.detail_from_line, sender, time)
+        private suspend fun refreshedProtection(): ProtectionReport? {
+            runCatching { firewall.refreshProtection() }.onFailure { if (it is CancellationException) throw it }
+            return firewall.protection.value
         }
-
-        private fun evidenceRows(
-            evidence: Evidence,
-            destPort: Int?,
-            smsc: String?,
-        ): List<DetailFact> {
-            // A field without a real value has no row. There is no "None" row.
-            return factsWithValue(
-                listOfNotNull(
-                    evidence.pid?.let { DetailFact(context.getString(R.string.detail_ev_pid), it, mono = true) },
-                    evidence.dcs?.let { DetailFact(context.getString(R.string.detail_ev_dcs), it, mono = true) },
-                    evidence.udl?.let { DetailFact(context.getString(R.string.detail_ev_udl), it, mono = true) },
-                    destPort?.let { DetailFact(context.getString(R.string.detail_ev_dest_port), it.toString(), mono = true) },
-                    smsc?.let { DetailFact(context.getString(R.string.detail_ev_smsc), it, mono = true) },
-                ),
-            )
-        }
-
-        /**
-         * The OTA command header of a SIM data download, one row per field in payload order. The
-         * field names (CPL, CHL, SPI, KIC, KID, TAR, CNTR, in upper case) are the 3GPP TS 31.115 names, so they are not
-         * translated.
-         */
-        private fun otaHeaderRows(header: Map<String, String>): List<DetailFact> =
-            header.filterValues { isRealValue(it) }.map { (field, value) ->
-                DetailFact(
-                    label = context.getString(R.string.detail_ota_field, field.uppercase(Locale.ROOT)),
-                    value = value,
-                    mono = true,
-                )
-            }
-
-        /**
-         * The "What happened" timeline: what the phone service did, the class, the outcome and the delivery reports. A sent message
-         * lists its reports. A delivery report has its status and a link back to its sent message.
-         */
-        private fun timelineOf(
-            detail: MessageDetail,
-            event: EventFacts,
-            delivery: DeliveryContext,
-        ): List<TimelineStep> {
-            val at = clockFormat.format(Instant.ofEpochMilli(detail.receivedAtWall))
-            return buildList {
-                val first = if (detail.direction == Direction.OUT) R.string.detail_x_tl_sent else R.string.detail_x_tl_received
-                add(TimelineStep(context.getString(first), at, TimelineTone.INFO))
-                add(TimelineStep(context.getString(R.string.detail_x_tl_classified, explainer.title(event)), at, TimelineTone.INFO))
-                add(
-                    TimelineStep(
-                        explainer.fateText(event),
-                        at,
-                        outcomeTone(detail.verdict, detail.isQuarantined, detail.fate),
-                    ),
-                )
-                delivery.status?.let { add(TimelineStep(reportText(it), at, reportTone(it))) }
-                delivery.reportOf?.let {
-                    add(TimelineStep(context.getString(R.string.detail_x_tl_report_of), at, TimelineTone.INFO, linkId = it))
-                }
-                delivery.reports.forEach { report ->
-                    val time = clockFormat.format(Instant.ofEpochMilli(report.receivedAtWall))
-                    add(TimelineStep(reportText(report.status), time, reportTone(report.status), linkId = report.id))
-                }
-            }
-        }
-
-        private fun reportText(status: String?): String =
-            context.getString(
-                when (status) {
-                    STATUS_DELIVERED -> R.string.detail_x_tl_report_delivered
-                    STATUS_PENDING -> R.string.detail_x_tl_report_pending
-                    STATUS_FAILED -> R.string.detail_x_tl_report_failed
-                    else -> R.string.detail_x_tl_report_unknown
-                },
-            )
-
-        private fun MessageDetail.facts(
-            event: EventFacts,
-            known: Boolean,
-            display: NumberDisplay,
-        ): List<DetailFact> {
-            val out = ArrayList<DetailFact>(10)
-
-            fun add(
-                labelRes: Int,
-                value: String?,
-                full: Boolean = false,
-            ) {
-                if (!value.isNullOrBlank()) out += DetailFact(context.getString(labelRes), value, full = full)
-            }
-            debugTestFact(
-                debugInjected,
-                context.getString(R.string.detail_debug_label),
-                context.getString(R.string.detail_debug_text),
-            )?.let { out += it }
-            add(
-                R.string.detail_from,
-                formatNumber(originator, display)?.let {
-                    if (known) "$it (${context.getString(R.string.detail_known)})" else it
-                },
-            )
-            // A sent message: its raw recipient, masked like every other number.
-            add(R.string.detail_to, formatNumber(destination, display))
-            add(R.string.detail_smsc, formatNumber(smsc, display))
-            add(
-                R.string.detail_sim,
-                listOfNotNull(
-                    explainer.sim(event).ifEmpty { null },
-                    transportText(transport),
-                ).joinToString(" \u00b7 "),
-            )
-            add(R.string.detail_received, formatDateTime(receivedAtWall))
-            add(R.string.detail_sent_by, consumerPackage)
-            add(R.string.detail_port, destPort?.toString())
-            add(R.string.detail_content_type, contentType)
-            add(R.string.detail_message_text, textBody, full = true)
-            // The fate detail keys reach the text through Explainer (EventFacts.fateDetail); raw JSON is never shown.
-            add(R.string.detail_what_happened, explainer.fateText(event), full = true)
-            // A guard changed the rule action; show both actions and the payload's reason.
-            clampedFrom?.let { from ->
-                add(
-                    R.string.detail_clamp_label,
-                    context.getString(
-                        R.string.detail_clamp,
-                        context.getString(verdictLabelRes(from)),
-                        context.getString(verdictLabelRes(verdict)),
-                    ),
-                    full = true,
-                )
-                clampReason?.takeIf { it.isNotBlank() }?.let { reason ->
-                    out += DetailFact(context.getString(R.string.detail_clamp_reason), reason, mono = true)
-                }
-            }
-            return out
-        }
-
-        /** The wire enum is never rendered; every transport has a localised name. */
-        private fun transportText(transport: Transport): String =
-            context.getString(
-                when (transport) {
-                    Transport.CS -> R.string.detail_transport_cs
-                    Transport.IMS -> R.string.detail_transport_ims
-                    Transport.CB -> R.string.detail_transport_cb
-                    Transport.INJECTED -> R.string.detail_transport_injected
-                    Transport.MO_CS -> R.string.detail_transport_mo_cs
-                    Transport.MO_IMS -> R.string.detail_transport_mo_ims
-                },
-            )
-
-        private fun MessageDetail.toEventFacts(): EventFacts =
-            EventFacts(
-                eventId = eventId,
-                direction = direction,
-                transport = transport,
-                source = source,
-                classId = classId,
-                fate = fate,
-                receivedAtWallMs = receivedAtWall,
-                revision = revision,
-                subId = subId,
-                slot = slot,
-                carrierName = carrierName,
-                originator = originator,
-                destination = destination,
-                smsc = smsc,
-                destPort = destPort,
-                contentType = contentType,
-                text = textBody,
-                callingPackage = callingPackage,
-                persistFlag = persistFlag,
-                fateDetail =
-                    fateDetailMap(fateDetail) +
-                        listOfNotNull(consumerPackage?.let { EventFacts.FATE_DETAIL_PACKAGE to it }),
-                verdict = verdict,
-                ruleId = ruleId,
-                buildFingerprint = buildFingerprint,
-                payloadVersion = payloadVersion,
-                concat = if (partsTotal > 1) ConcatInfo(ref = concatRef ?: 0, total = partsTotal, have = partsHave) else null,
-                cb = cbInfoOf(this),
-                // Null means the payload did not report it: the EventFacts defaults (not roaming, unlocked) apply.
-                roaming = roaming ?: false,
-                userUnlocked = userUnlocked ?: true,
-                flags = EventFlags(selfTest = isSelfTest, replay = isReplay, debug = debugInjected),
-                subtype = subtype,
-                extraSubtypes = extraSubtypes,
-                anomalies = anomalies,
-            )
-
-        /**
-         * The stored `fateDetail` JSON object as text values, the form [EventFacts.fateDetail] has at ingest. Bad JSON
-         * gives no keys.
-         */
-        private fun fateDetailMap(json: String?): Map<String, String> {
-            if (json.isNullOrBlank()) return emptyMap()
-            return runCatching {
-                val obj = JSONObject(json)
-                obj.keys().asSequence().associateWith { key -> obj.opt(key)?.toString().orEmpty() }
-            }.getOrDefault(emptyMap())
-        }
-
-        /**
-         * The CB header of a cell broadcast, so the explanation can name the channel. The stored message id and
-         * serial come first; the page numbers come from the first stored page. Null for any other message, or
-         * when neither the row nor the page gives a message id.
-         */
-        private fun cbInfoOf(detail: MessageDetail): CbInfo? {
-            if (detail.transport != Transport.CB) return null
-            val page = detail.pdus.minByOrNull { it.partNo }?.let { CbPage.of(it.bytes, it.format) } ?: CbPage.UNKNOWN
-            val messageId = detail.cbMessageId ?: page.messageId.takeIf { it >= 0 } ?: return null
-            return CbInfo(
-                serial = detail.cbSerial ?: page.serial,
-                messageId = messageId,
-                page = page.page,
-                pages = page.pages,
-                emergency = page.emergency || CbChannels.isEmergency(messageId),
-            )
-        }
-
-        private fun formatDateTime(wallMs: Long): String =
-            DateTimeFormatter
-                .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                .withZone(ZoneId.systemDefault())
-                .format(Instant.ofEpochMilli(wallMs))
-
-        private fun arriveRows(
-            parts: List<PartArrival>,
-            receivedAtWall: Long,
-        ): List<PartRow> =
-            parts.mapIndexed { index, part ->
-                PartRow(index + 1, timeFormat.format(Instant.ofEpochMilli(receivedAtOf(part, parts, receivedAtWall))))
-            }
-
-        /** Part timestamps are elapsed nanos; the UI shows them relative to the first part. */
-        private fun receivedAtOf(
-            part: PartArrival,
-            parts: List<PartArrival>,
-            receivedAtWall: Long,
-        ): Long {
-            val base = parts.minOfOrNull { it.tNs } ?: part.tNs
-            return receivedAtWall + (part.tNs - base) / 1_000_000
-        }
-
-        private fun MessageLink.toLinked(): LinkedRow =
-            LinkedRow(
-                id = id,
-                title = title,
-                caption = dates.date(receivedAtWall),
-            )
     }

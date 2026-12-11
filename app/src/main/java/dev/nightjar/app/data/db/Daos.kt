@@ -95,6 +95,20 @@ interface DetectionDao {
     @Query("UPDATE detection SET isOpen = 0 WHERE id = :id")
     suspend fun close(id: Long): Int
 
+    /** Takes one message out of a detection; the detection row stays. */
+    @Query("DELETE FROM detection_member WHERE detectionId = :detectionId AND messageId = :messageId")
+    suspend fun removeMember(
+        detectionId: Long,
+        messageId: Long,
+    ): Int
+
+    @Query("SELECT COUNT(*) FROM detection_member WHERE detectionId = :detectionId")
+    suspend fun memberCount(detectionId: Long): Int
+
+    /** Deletes one detection; its member links go with it. */
+    @Query("DELETE FROM detection WHERE id = :id")
+    suspend fun delete(id: Long): Int
+
     @Query("DELETE FROM detection WHERE lastAt < :cutoff AND isReviewed = 1")
     suspend fun deleteReviewedBefore(cutoff: Long): Int
 

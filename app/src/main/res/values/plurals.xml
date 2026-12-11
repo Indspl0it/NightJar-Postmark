@@ -55,11 +55,6 @@
         <item quantity="other">%1$d messages</item>
     </plurals>
 
-    <!-- Count line after the message count: the number of active filters. -->
-    <plurals name="msgs_filters_on">
-        <item quantity="one">%1$d filter on</item>
-        <item quantity="other">%1$d filters on</item>
-    </plurals>
 
     <!-- Selection bar title (07). -->
     <plurals name="msgs_selected">

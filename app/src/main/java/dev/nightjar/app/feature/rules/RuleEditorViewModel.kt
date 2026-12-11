@@ -36,6 +36,10 @@ data class RuleEditorUiState(
     val preview: RulePreview = RulePreview.Empty,
     /** What the draft would have matched in the stored messages; null until the first run. */
     val history: PreviewResult? = null,
+    /** A run over the stored messages is waiting or running. [history] keeps the last result until the new one is ready. */
+    val historyPending: Boolean = false,
+    /** The last run could not read the stored messages. */
+    val historyFailed: Boolean = false,
     val saving: Boolean = false,
     val showDiscardDialog: Boolean = false,
     val showG05Dialog: Boolean = false,
@@ -60,7 +64,33 @@ data class RuleEditorUiState(
     val canSave: Boolean
         get() = !loading && !saving && !notFound && issues.isEmpty() && draft.classes.isNotEmpty()
 
+    /** The stored messages can be tested only with a draft that can be saved: a type and no issue. */
+    val canPreviewHistory: Boolean
+        get() = draft.classes.isNotEmpty() && issues.isEmpty()
+
+    /** Why Save is off, for the line above the button. [SaveBlock.NONE] when Save is on. */
+    val saveBlock: SaveBlock
+        get() =
+            when {
+                saving -> SaveBlock.SAVING
+                draft.classes.isEmpty() -> SaveBlock.NO_TYPE
+                issues.isNotEmpty() -> SaveBlock.ISSUES
+                else -> SaveBlock.NONE
+            }
+
+    /** The issues as the screen counts them: one for each field and code. */
+    val issueCount: Int
+        get() = issues.distinctBy { it.code to it.field }.size
+
     fun issuesFor(field: DraftField): List<DraftIssue> = issues.filter { it.field == field }
+}
+
+/** The reason the Save button is off. */
+enum class SaveBlock {
+    NONE,
+    SAVING,
+    NO_TYPE,
+    ISSUES,
 }
 
 sealed interface RuleEditorEvent {
@@ -339,12 +369,15 @@ class RuleEditorViewModel
          */
         private fun scheduleHistory() {
             historyJob?.cancel()
+            // The screen says that a run is on its way, so an old count is never read as the count of the new draft.
+            mutable.update { it.copy(historyPending = it.canPreviewHistory, historyFailed = false) }
             historyJob =
                 viewModelScope.launch {
                     delay(PREVIEW_DEBOUNCE_MS)
                     val current = state.value
+                    var failed = false
                     val result =
-                        if (current.draft.classes.isEmpty() || current.issues.isNotEmpty()) {
+                        if (!current.canPreviewHistory) {
                             null
                         } else {
                             try {
@@ -352,10 +385,11 @@ class RuleEditorViewModel
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
+                                failed = true
                                 null
                             }
                         }
-                    mutable.update { it.copy(history = result) }
+                    mutable.update { it.copy(history = result, historyPending = false, historyFailed = failed) }
                 }
         }
 

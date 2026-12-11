@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Notification titles and texts. TextKey reads them by name (NOTIF_*). -->
 <resources>
-    <string name="notif_public_suspicious">NightJar found a suspicious message</string>
+    <string name="notif_public_suspicious">NightJar · Suspicious</string>
     <string name="notif_public_activity">NightJar activity</string>
     <string name="notif_channel_group">NightJar</string>
     <string name="notif_channel_suspicious">Suspicious messages</string>
-    <string name="notif_channel_suspicious_desc">NightJar notifies you about suspicious hidden messages and detections.</string>
+    <string name="notif_channel_suspicious_desc">Silent. No pop-up.</string>
     <string name="notif_channel_hidden">Hidden messages</string>
-    <string name="notif_channel_hidden_desc">NightJar notifies you quietly about unusual hidden messages.</string>
+    <string name="notif_channel_hidden_desc">Silent. Unusual hidden messages that you chose to see.</string>
     <string name="notif_channel_firewall">Blocking activity</string>
-    <string name="notif_channel_firewall_desc">NightJar tells you when it cannot release a held message.</string>
+    <string name="notif_channel_firewall_desc">Silent. A held message that NightJar cannot release.</string>
     <string name="notif_channel_broadcast">Broadcast copies</string>
-    <string name="notif_channel_broadcast_desc">NightJar shows a copy of each cell broadcast that the phone receives.</string>
+    <string name="notif_channel_broadcast_desc">Silent. A copy of each cell broadcast that the phone receives.</string>
     <string name="notif_channel_status">Protection status</string>
-    <string name="notif_channel_status_desc">NightJar tells you when protection does not work.</string>
-    <string name="notif_channel_digest">Digest</string>
-    <string name="notif_channel_digest_desc">NightJar shows a weekly summary.</string>
+    <string name="notif_channel_status_desc">Silent. Protection is off or limited.</string>
+    <string name="notif_channel_digest">Weekly summary</string>
+    <string name="notif_channel_digest_desc">Silent. The last 7 days in one notification.</string>
     <string name="notif_from">From {who}</string>
     <string name="notif_to">To {who}</string>
     <string name="notif_some_app">An app</string>
@@ -52,7 +52,7 @@
     <string name="notif_what_injected">App-added message</string>
     <string name="notif_why_injected">An app added this message to your messages.</string>
     <string name="notif_what_damaged">Malformed message</string>
-    <string name="notif_why_damaged">Its damaged header can crash a phone.</string>
+    <string name="notif_why_damaged">Its header is damaged, possibly by a transmission fault.</string>
     <string name="notif_what_incomplete">Incomplete message</string>
     <string name="notif_why_incomplete">Some parts of it did not arrive.</string>
     <string name="notif_what_voicemail">Voicemail message</string>
@@ -84,7 +84,7 @@
     <string name="notif_status_version">Update the NightJar app</string>
     <string name="notif_status_version_text">The module is newer than the app. Update the app to see all details.</string>
     <string name="notif_action_open">Open</string>
-    <string name="notif_action_allow">Allow</string>
+    <string name="notif_action_allow">Release</string>
     <string name="notif_action_block">Block</string>
     <string name="notif_before_unlock">Unlock the phone to see the details.</string>
     <string name="notif_what_unreadable">Unreadable message</string>
@@ -94,8 +94,13 @@
         Allow and Block, or Open and Block for a type that NightJar cannot release. {who} = the sender as the
         notification shows it, for example +1•••••142.
     -->
-    <string name="notif_held_allow">Allow it or block it.</string>
-    <string name="notif_held_allow_from">From {who}. Allow it or block it.</string>
+    <string name="notif_held_allow">Release it or block it.</string>
+    <string name="notif_held_allow_from">From {who}. Release it or block it.</string>
     <string name="notif_held_open">Open it or block it.</string>
     <string name="notif_held_open_from">From {who}. Open it or block it.</string>
+    <string name="notif_public_threat">NightJar · Threat</string>
+    <string name="notif_channel_threat">Threats</string>
+    <string name="notif_channel_threat_desc">Sound and pop-up for a Threat.</string>
+    <string name="notif_title_verdict">{verdict} · {finding}</string>
+    <string name="notif_summary_title">Messages: {count}</string>
 </resources>

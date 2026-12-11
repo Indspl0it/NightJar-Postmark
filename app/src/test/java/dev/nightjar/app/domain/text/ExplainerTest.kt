@@ -61,7 +61,7 @@ class ExplainerTest {
             event(ClassId.WAP_CP, Fate.APP).copy(
                 fateDetail = mapOf(EventFacts.FATE_DETAIL_PACKAGE to "com.example.app"),
             )
-        assertEquals("Delivered to Example", explainer.fateText(e))
+        assertEquals("Sent to Example", explainer.fateText(e))
     }
 
     @Test
@@ -295,6 +295,9 @@ class ExplainerTest {
                 "types" to "Flash SMS (Class 0)",
                 "first" to "SIM 1",
                 "second" to "SIM 2",
+                "preset" to "Recommended",
+                "verdict" to "Blocked",
+                "finding" to "Silent ping",
             )
         for (key in TextKey.entries) {
             val rendered = explainer.render(key, generic)

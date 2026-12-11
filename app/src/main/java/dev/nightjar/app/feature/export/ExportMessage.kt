@@ -1,9 +1,12 @@
 package dev.nightjar.app.feature.export
 
+import dev.nightjar.app.core.ipc.toTpduDirection
 import dev.nightjar.app.data.db.MessageEntity
 import dev.nightjar.app.data.db.PduEntity
 import dev.nightjar.app.data.db.StringListColumn
 import dev.nightjar.app.data.db.TraceStepEntity
+import dev.nightjar.contract.Direction
+import dev.nightjar.contract.Wire
 
 /** One PDU in an export. [decodedJson] is filled only for JSON with `includeTree`; the writer decides what it shows. */
 data class ExportPdu(
@@ -76,8 +79,11 @@ internal fun MessageEntity.toExportMessage(
     pdus: List<PduEntity>,
     trace: List<TraceStepEntity>,
     includeTree: Boolean,
-): ExportMessage =
-    ExportMessage(
+): ExportMessage {
+    // The decoder needs the direction for a sent TPDU, which has no SMSC address in front. A stored direction
+    // that this app does not know gives null, and the decoder then chooses the framing from the bytes.
+    val tpduDirection = Wire.parse(Direction::class.java, direction, null)?.toTpduDirection()
+    return ExportMessage(
         id = id,
         eventId = eventId,
         revision = revision,
@@ -126,7 +132,7 @@ internal fun MessageEntity.toExportMessage(
                             runCatching {
                                 dev.nightjar.decoder.FieldJson.toJson(
                                     dev.nightjar.decoder.Decoders
-                                        .decodeBytes(dev.nightjar.decoder.Decoders.TPDU, pdu.bytes),
+                                        .decodeBytes(dev.nightjar.decoder.Decoders.TPDU, pdu.bytes, tpduDirection),
                                 )
                             }.getOrNull()
                         } else {
@@ -142,3 +148,4 @@ internal fun MessageEntity.toExportMessage(
         extraSubtypes = StringListColumn.decode(extraSubtypes),
         anomalies = StringListColumn.decode(anomalies),
     )
+}

@@ -76,11 +76,11 @@ fun NjSwipeRow(
         backgroundContent = {
             when (state.dismissDirection) {
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    SwipeBackground(roles.ok, NjIcons.Check, reviewLabel, end = false)
+                    SwipeBackground(roles.tx, NjIcons.Check, reviewLabel, end = false)
                 }
 
                 SwipeToDismissBoxValue.EndToStart -> {
-                    SwipeBackground(roles.hi, NjIcons.Close, blockLabel, end = true)
+                    SwipeBackground(roles.tx, NjIcons.Close, blockLabel, end = true)
                 }
 
                 SwipeToDismissBoxValue.Settled -> {

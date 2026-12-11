@@ -14,6 +14,14 @@ class ReleaseFailureTextTest {
     }
 
     @Test
+    fun `a phone service that stopped is not the not-active sentence`() {
+        val key = ReleaseFailureText.keyOf("RELEASE_SERVICE_RESTARTED")
+
+        assertEquals(TextKey.RELEASE_SERVICE_RESTARTED, key)
+        assertFalse(MapStrings().get(key).contains("not active"))
+    }
+
+    @Test
     fun `an other code gets the general sentence`() {
         assertEquals(TextKey.RELEASE_FAILED, ReleaseFailureText.keyOf("RELEASE_OUT_OF_MEMORY"))
         assertEquals(TextKey.RELEASE_FAILED, ReleaseFailureText.keyOf(null))
@@ -22,7 +30,7 @@ class ReleaseFailureTextTest {
     @Test
     fun `no sentence shows a code`() {
         val strings = MapStrings()
-        for (code in listOf("RELEASE_TIMEOUT", "RELEASE_GENERIC_FAILURE", "RELEASE_UNKNOWN_ERROR")) {
+        for (code in listOf("RELEASE_TIMEOUT", "RELEASE_GENERIC_FAILURE", "RELEASE_UNKNOWN_ERROR", "RELEASE_SERVICE_RESTARTED")) {
             assertFalse(strings.get(ReleaseFailureText.keyOf(code)).contains("RELEASE_"), code)
         }
     }

@@ -3,7 +3,7 @@
 <resources>
     <!-- ============================== Audit history Audit ============================== -->
     <string name="audit_title">Audit history</string>
-    <string name="audit_empty">No audit records yet.</string>
+    <string name="audit_empty">No audit records.</string>
     <string name="audit_filter_all">All</string>
     <string name="audit_actor_user">You</string>
     <string name="audit_actor_preset">Preset</string>

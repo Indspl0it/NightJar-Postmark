@@ -77,7 +77,8 @@ class StatusNotifier
                 publicTitle = explainer.render(TextKey.NOTIF_PUBLIC_ACTIVITY),
                 publicText = explainer.render(TextKey.NOTIF_PUBLIC_ACTIVITY),
                 groupKey = null,
-                alerting = true,
+                // Protection status is a record on a silent channel: only a Threat makes a sound.
+                alerting = false,
                 onlyAlertOnce = true,
                 actions = listOf(dev.nightjar.app.domain.notify.NotificationAction.OPEN),
                 deepLink = dev.nightjar.app.domain.notify.DeepLinks.HEALTH,

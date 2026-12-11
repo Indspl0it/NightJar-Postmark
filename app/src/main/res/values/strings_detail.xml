@@ -5,8 +5,8 @@
 -->
 <resources>
     <!-- The action badge in the header. "On hold" uses detail_on_hold. -->
-    <string name="detail_x_badge_blocked">Blocked</string>
-    <string name="detail_x_badge_allowed">Allowed</string>
+    <string name="detail_x_badge_blocked">@string/outcome_blocked</string>
+    <string name="detail_x_badge_allowed">@string/outcome_shown</string>
 
     <!-- Steps of the "What happened" timeline. -->
     <string name="detail_x_tl_received">The phone service received it</string>

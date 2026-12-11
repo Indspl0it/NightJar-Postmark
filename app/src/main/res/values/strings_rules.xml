@@ -58,7 +58,7 @@
     <string name="rule_edit_error_too_large">The rules file would be larger than 64 KB. Delete or shorten a rule.</string>
     <string name="rule_edit_error_classes">Select at least one type.</string>
     <string name="rule_edit_error_port">Use a port from 0 to 65535.</string>
-    <string name="rule_edit_why">Why?</string>
+    <string name="rule_edit_why">Reason</string>
     <string name="rule_edit_save_disabled">Fix the highlighted fields. Then save.</string>
     <string name="rule_edit_no_action">This selection has no blocking action. Add a sender, port or text condition to get more actions.</string>
     <string name="rule_edit_name_suggestion">%1$s from %2$s</string>

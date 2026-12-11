@@ -9,23 +9,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,14 +28,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -50,35 +39,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.nightjar.app.R
 import dev.nightjar.app.core.settings.ThemeMode
 import dev.nightjar.app.domain.protection.ModuleInstallState
-import dev.nightjar.app.domain.protection.ProtectionReason
-import dev.nightjar.app.domain.protection.ProtectionReport
 import dev.nightjar.app.feature.settings.moduleFailureText
-import dev.nightjar.app.feature.settings.restartBlockText
 import dev.nightjar.app.ui.components.LocalNjBottomInset
-import dev.nightjar.app.ui.components.NjBadge
-import dev.nightjar.app.ui.components.NjBird
-import dev.nightjar.app.ui.components.NjCard
-import dev.nightjar.app.ui.components.NjCollapsedTitle
 import dev.nightjar.app.ui.components.NjDialog
-import dev.nightjar.app.ui.components.NjGroup
-import dev.nightjar.app.ui.components.NjIcons
-import dev.nightjar.app.ui.components.NjLargeTitle
-import dev.nightjar.app.ui.components.NjListRow
-import dev.nightjar.app.ui.components.NjNavRow
-import dev.nightjar.app.ui.components.NjRowDivider
-import dev.nightjar.app.ui.components.NjTonalButton
-import dev.nightjar.app.ui.components.NjTopBarHeight
-import dev.nightjar.app.ui.components.SkeletonRow
+import dev.nightjar.app.ui.components.NjSectionLabel
 import dev.nightjar.app.ui.components.njEnter
-import dev.nightjar.app.ui.components.rememberNjTitleCollapsed
 import dev.nightjar.app.ui.mode.LocalIsResearcher
-import dev.nightjar.app.ui.theme.NjRoles
 import dev.nightjar.app.ui.theme.NjSpacing
 import dev.nightjar.app.ui.theme.NjTheme
 import dev.nightjar.app.ui.theme.PreviewTheme
-import dev.nightjar.contract.ClassId
-import dev.nightjar.contract.ProtectionState
-import dev.nightjar.contract.Severity
 import kotlinx.coroutines.launch
 
 @Composable
@@ -155,9 +124,13 @@ fun HealthScreen(
 }
 
 /**
- * Protection status: large title, status card, the checklist (one card per check, "How to fix" on each check
- * that is not OK), build and versions, the optional self-test, "Seen from the network" and the links. The list ends
- * above the floating bar ([LocalNjBottomInset]). The sections enter one after the other ([njEnter]).
+ * Protection status: the top bar, the status card, the checks as chips, the count tiles and the facts as value rows
+ * in groups (module, hooks, phone), then the optional self-test, "Seen on network" and the links. A chip opens the
+ * detail of its check; an open check also has a row under "To fix". The list ends above the floating bar
+ * ([LocalNjBottomInset]). The sections enter one after the other ([njEnter]).
+ *
+ * While the first read runs, the screen shows only the status card ("Starting", [HealthStatusLogic]): no skeleton and
+ * no check, because no check has a result at that time.
  */
 @Composable
 fun HealthContent(
@@ -175,121 +148,72 @@ fun HealthContent(
     onRestartPhone: () -> Unit = {},
 ) {
     var showNeverInfo by remember { mutableStateOf(false) }
-    var fixFor by remember { mutableStateOf<HealthCheckId?>(null) }
-    val listState = rememberLazyListState()
-    val collapsed by rememberNjTitleCollapsed(listState)
-    val title = stringResource(R.string.screen_s09)
-    val gutter = Modifier.padding(horizontal = NjSpacing.m)
+    var detailFor by remember { mutableStateOf<HealthCheckId?>(null) }
     val checks = remember(state, researcher) { HealthChecklist.evaluate(state, researcher) }
-    val refresh: @Composable RowScope.() -> Unit = {
-        IconButton(onClick = onRefresh) {
-            Icon(HealthIcons.Refresh, contentDescription = stringResource(R.string.health_refresh), tint = NjTheme.roles.tx)
-        }
-    }
+    val status = remember(state, checks) { HealthStatusLogic.of(state, checks) }
     Box(Modifier.fillMaxSize().background(NjTheme.roles.bg)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding =
-                PaddingValues(
-                    // The shell already pads and consumes the status bar inset (NightjarShell). `WindowInsets.statusBars`
-                    // ignores that consumption and gave a double top gap.
-                    top = NjTopBarHeight,
-                    bottom = LocalNjBottomInset.current + NjSpacing.l,
-                ),
-            verticalArrangement = Arrangement.spacedBy(NjSpacing.s + 2.dp),
-        ) {
-            item(key = "title") { NjLargeTitle(title = title, modifier = Modifier.njEnter(0)) }
-            if (state.loading) {
-                item(key = "loading") { Column(gutter) { repeat(4) { SkeletonRow() } } }
-            } else {
-                if (state.report != null) {
-                    item(key = "status") { StatusCard(state, HealthChecklist.issueCount(checks), gutter.njEnter(1)) }
+        Column(Modifier.fillMaxSize()) {
+            // The shell already pads and consumes the status bar inset (NightjarShell), so this padding adds no
+            // second gap there. It is the inset of the bar when the screen has no shell.
+            StatusTopBar(title = stringResource(R.string.screen_s09), onBack = onBack, modifier = Modifier.statusBarsPadding()) {
+                IconButton(onClick = onRefresh) {
+                    Icon(HealthIcons.Refresh, contentDescription = stringResource(R.string.health_refresh), tint = NjTheme.roles.tx)
                 }
-                if (state.phoneProblem) {
-                    item(key = "phone") { PhoneRestartCard(state, onRestartPhone, gutter.njEnter(1)) }
-                }
-                item(key = "checks-header") {
-                    StatusSectionTitle(stringResource(R.string.onb_step_2_title), gutter.njEnter(2))
-                }
-                items(checks, key = { "check-" + it.id.name }) { check ->
-                    CheckCard(
-                        check = check,
-                        value = checkValue(check.id, state),
-                        onFix = { fixFor = check.id },
-                        modifier = gutter.njEnter(3 + check.id.ordinal),
-                    )
-                }
-                item(key = "details-header") {
-                    StatusSectionTitle(stringResource(R.string.health_x_details), gutter.njEnter(STAGGER_LAST))
-                }
-                item(key = "details") { DetailsGroup(state, onCopyFingerprint, gutter.njEnter(STAGGER_LAST)) }
-                item(key = "selftest") {
-                    SelfTestSection(
-                        state = selfTest,
-                        onOpen = onOpenSelfTest,
-                        onCancel = onCancelSelfTest,
-                        modifier = gutter.njEnter(STAGGER_LAST),
-                    )
-                }
-                item(key = "coverage-header") {
-                    StatusSectionTitle(stringResource(R.string.health_coverage), gutter.njEnter(STAGGER_LAST))
-                }
-                item(key = "coverage") {
-                    NjGroup(modifier = gutter.njEnter(STAGGER_LAST)) {
-                        state.coverage.forEachIndexed { index, row ->
-                            if (index > 0) NjRowDivider()
-                            NjListRow(
-                                title = row.title,
-                                trailingValue = row.lastSeen ?: stringResource(R.string.health_never),
-                                onClick = if (row.lastSeen == null) ({ showNeverInfo = true }) else null,
-                                showChevron = false,
-                            )
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(top = NjSpacing.xs, bottom = LocalNjBottomInset.current + NjSpacing.l),
+                verticalArrangement = Arrangement.spacedBy(NjSpacing.s + 2.dp),
+            ) {
+                if (state.loading) {
+                    // The first read runs. The card says "Starting", or shows the report when it is there already. The
+                    // checks have no result at this time, so the screen shows none of them: no fault without proof.
+                    item(key = "status") { StatusCard(state, status, Gutter.njEnter(0)) }
+                } else {
+                    noticeItems(state, status, onRefresh, onRestartPhone)
+                    checkItems(checks, onOpen = { check -> detailFor = check.id })
+                    factItems(state, researcher, onCopyFingerprint)
+                    item(key = "selftest-header") {
+                        NjSectionLabel(
+                            title = stringResource(R.string.v2stat_group_selftest),
+                            aside = selfTestAside(selfTest),
+                            modifier = SectionGutter.njEnter(STAGGER_LAST),
+                        )
+                    }
+                    item(key = "selftest") {
+                        SelfTestGroup(selfTest, onOpenSelfTest, onCancelSelfTest, Gutter.njEnter(STAGGER_LAST))
+                    }
+                    if (state.coverage.isNotEmpty()) {
+                        item(key = "coverage-header") {
+                            NjSectionLabel(stringResource(R.string.v2stat_group_seen), SectionGutter.njEnter(STAGGER_LAST))
+                        }
+                        item(key = "coverage") {
+                            CoverageGroup(state.coverage, onNeverInfo = { showNeverInfo = true }, modifier = Gutter.njEnter(STAGGER_LAST))
                         }
                     }
-                }
-                item(key = "links-header") {
-                    StatusSectionTitle(stringResource(R.string.health_links), gutter.njEnter(STAGGER_LAST))
-                }
-                item(key = "links") {
-                    NjGroup(modifier = gutter.njEnter(STAGGER_LAST)) {
-                        NjNavRow(
-                            title = stringResource(R.string.health_blind_spots),
-                            leadingIcon = NjIcons.Info,
-                            onClick = onOpenBlindSpots,
-                        )
-                        if (researcher) {
-                            NjRowDivider()
-                            NjNavRow(
-                                title = stringResource(R.string.health_logs),
-                                leadingIcon = NjIcons.Tools,
-                                onClick = onOpenLogs,
-                            )
-                        }
+                    item(key = "links-header") {
+                        NjSectionLabel(stringResource(R.string.v2stat_group_more), SectionGutter.njEnter(STAGGER_LAST))
+                    }
+                    item(key = "links") {
+                        MoreGroup(researcher, onOpenBlindSpots, onOpenLogs, Gutter.njEnter(STAGGER_LAST))
                     }
                 }
             }
         }
-        NjCollapsedTitle(
-            title = title,
-            collapsed = collapsed,
-            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding(),
-            onBack = onBack,
-            actions = refresh,
-        )
         SnackbarHost(
             hostState = snackbar,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNjBottomInset.current),
         )
     }
 
-    fixFor?.let { id ->
-        FixDialog(
-            id = id,
+    // The dialog reads the check again from the current list, so it never shows the state of an old read.
+    checks.firstOrNull { it.id == detailFor }?.let { check ->
+        CheckDialog(
+            check = check,
             state = state,
-            onDismiss = { fixFor = null },
+            onDismiss = { detailFor = null },
             onOpenLogs = {
-                fixFor = null
+                detailFor = null
                 onOpenLogs()
             },
         )
@@ -307,190 +231,132 @@ fun HealthContent(
     }
 }
 
-/** The sections after the checklist share one stagger step: [dev.nightjar.app.ui.theme.NjMotion] counts 8 items at most. */
-private const val STAGGER_LAST = 7
-
-/** The accent colour of the hero severity: green when protected, amber when degraded, red when protection does not work. */
-private fun heroColor(
-    roles: NjRoles,
-    severity: Severity,
-): Color =
-    when (severity) {
-        Severity.INFO -> roles.ok
-        Severity.NOTABLE -> roles.amb
-        Severity.SUSPICIOUS -> roles.hi
-        Severity.HIGH -> roles.hi
-    }
-
-/** Green when every check is OK. Otherwise the hero colour, and at least amber: an open check is never shown in green. */
-private fun badgeColor(
-    roles: NjRoles,
-    issues: Int,
-    severity: Severity,
-): Color =
-    when {
-        issues == 0 -> roles.ok
-        severity == Severity.INFO -> roles.amb
-        else -> heroColor(roles, severity)
-    }
-
-/** The status card: a badge with the number of open checks, the hero title and line, and the bird. */
-@Composable
-private fun StatusCard(
+/** The read error, the status card and the notices for safe mode and a phone service without the module. */
+private fun LazyListScope.noticeItems(
     state: HealthUiState,
-    issues: Int,
-    modifier: Modifier = Modifier,
+    status: HealthStatus,
+    onRefresh: () -> Unit,
+    onRestartPhone: () -> Unit,
 ) {
-    val roles = NjTheme.roles
-    val badge =
-        if (issues == 0) {
-            stringResource(R.string.health_x_badge_ok)
-        } else {
-            pluralStringResource(R.plurals.health_x_badge_issues, issues, issues)
-        }
-    NjCard(modifier = modifier, padding = 20.dp) {
-        Box(Modifier.fillMaxWidth()) {
-            NjBird(Modifier.width(150.dp).align(Alignment.TopEnd).alpha(0.5f))
-            Column(verticalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
-                NjBadge(
-                    text = badge,
-                    color = badgeColor(roles, issues, state.heroSeverity),
-                    icon = if (issues == 0) NjIcons.Check else NjIcons.Warning,
-                )
-                Text(
-                    text = state.heroTitle,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = roles.tx,
-                    modifier = Modifier.padding(top = NjSpacing.s).semantics { heading() },
-                )
-                if (state.heroBody.isNotBlank() && !state.heroBody.equals(state.heroTitle, ignoreCase = true)) {
-                    Text(
-                        text = state.heroBody,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = roles.mu,
-                        modifier = Modifier.padding(end = NjSpacing.l),
-                    )
-                }
-            }
+    if (state.refreshFailed) {
+        item(key = "read-error") {
+            HealthReadErrorCard(hasValues = state.report != null, onRefresh = onRefresh, modifier = Gutter.njEnter(0))
         }
     }
+    if (status.kind != HealthStatusKind.NONE) {
+        item(key = "status") { StatusCard(state, status, Gutter.njEnter(0)) }
+    }
+    if (state.safeMode) {
+        item(key = "safe-mode") { SafeModeCard(Gutter.njEnter(1)) }
+    }
+    if (state.phoneProblem) {
+        item(key = "phone-restart") { PhoneRestartCard(state, onRestartPhone, Gutter.njEnter(1)) }
+    }
+}
+
+/** The checks as chips with the count of OK checks, and the open checks as rows under "To fix". */
+private fun LazyListScope.checkItems(
+    checks: List<HealthCheck>,
+    onOpen: (HealthCheck) -> Unit,
+) {
+    val open = checks.filter { it.needsFix }
+    item(key = "checks-header") {
+        NjSectionLabel(
+            title = stringResource(R.string.onb_step_2_title),
+            aside = stringResource(R.string.v2stat_checks_aside, checks.count { it.state == HealthCheckState.OK }, checks.size),
+            modifier = SectionGutter.njEnter(2),
+        )
+    }
+    item(key = "checks") { CheckChips(checks, onOpen, Gutter.njEnter(2)) }
+    if (open.isNotEmpty()) {
+        item(key = "fix-header") {
+            NjSectionLabel(
+                title = stringResource(R.string.v2stat_group_fix),
+                aside = open.size.toString(),
+                modifier = SectionGutter.njEnter(STAGGER_FIX),
+            )
+        }
+        item(key = "fix") { FixGroup(open, onOpen, Gutter.njEnter(STAGGER_FIX)) }
+    }
+}
+
+/** The count tiles and the module, hooks and phone groups. The hooks group shows only when the module reported hooks. */
+private fun LazyListScope.factItems(
+    state: HealthUiState,
+    researcher: Boolean,
+    onCopyFingerprint: () -> Unit,
+) {
+    item(key = "tiles") { StatusTiles(statusTiles(state), Gutter.njEnter(STAGGER_TILES)) }
+    item(key = "module-header") {
+        NjSectionLabel(stringResource(R.string.v2stat_group_module), SectionGutter.njEnter(STAGGER_MODULE))
+    }
+    item(key = "module") { ModuleGroup(state, Gutter.njEnter(STAGGER_MODULE)) }
+    if (state.hooksTotal > 0) {
+        item(key = "hooks-header") {
+            NjSectionLabel(
+                title = stringResource(R.string.v2stat_group_hooks),
+                aside = stringResource(R.string.v2stat_hooks_aside, state.hooksLive, state.hooksTotal),
+                modifier = SectionGutter.njEnter(STAGGER_HOOKS),
+            )
+        }
+        item(key = "hooks") { HooksGroup(state, researcher, Gutter.njEnter(STAGGER_HOOKS)) }
+    }
+    item(key = "phone-header") {
+        NjSectionLabel(stringResource(R.string.v2stat_group_phone), SectionGutter.njEnter(STAGGER_LAST))
+    }
+    item(key = "phone") { PhoneGroup(state, onCopyFingerprint, Gutter.njEnter(STAGGER_LAST)) }
 }
 
 /**
- * The phone process runs without the module. The user restarts it here, and only here; the button is off during
- * a call and in safe mode, and the card says why.
+ * The three count tiles: live hooks, failed hooks and module events that did not reach the app. Without a hook
+ * report the two hook tiles show a dash, not a zero: a zero would be a count that nobody made.
  */
 @Composable
-private fun PhoneRestartCard(
-    state: HealthUiState,
-    onRestart: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val roles = NjTheme.roles
-    NjCard(modifier = modifier) {
-        Text(
-            text = stringResource(R.string.watchdog_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = roles.tx,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = stringResource(R.string.health_x_phone_restart_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = roles.mu,
-            modifier = Modifier.padding(top = NjSpacing.xs),
-        )
-        state.restartBlock?.let { block ->
-            Text(
-                text = stringResource(restartBlockText(block)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = roles.tx,
-                modifier = Modifier.padding(top = NjSpacing.s),
-            )
-        }
-        NjTonalButton(
-            text = stringResource(R.string.watchdog_restart),
-            onClick = onRestart,
-            enabled = state.restartBlock == null && !state.restarting,
-            modifier = Modifier.fillMaxWidth().padding(top = NjSpacing.m),
-        )
-    }
+private fun statusTiles(state: HealthUiState): List<StatusTile> {
+    val none = stringResource(R.string.v2stat_tile_none)
+    val reported = state.hooksTotal > 0
+    return listOf(
+        StatusTile(stringResource(R.string.v2stat_tile_hooks), if (reported) state.hooksLive.toString() else none),
+        StatusTile(stringResource(R.string.v2stat_tile_faults), if (reported) state.hooksFailed.toString() else none),
+        StatusTile(stringResource(R.string.v2stat_tile_lost), state.lostEvents.toString()),
+    )
 }
 
-/** One check: state icon, title, current value, state badge and, when the check is not OK, "How to fix". */
+/** The screen gutter of a block. */
+private val Gutter = Modifier.padding(horizontal = NjSpacing.m)
+
+/** The gutter of a section label: the screen gutter and more space above than below. */
+private val SectionGutter = Modifier.padding(start = NjSpacing.m, end = NjSpacing.m, top = NjSpacing.s)
+
+// The sections share the stagger steps of the list enter motion, which counts 8 items at most.
+private const val STAGGER_FIX = 3
+private const val STAGGER_TILES = 4
+private const val STAGGER_MODULE = 5
+private const val STAGGER_HOOKS = 6
+private const val STAGGER_LAST = 7
+
+/**
+ * The detail of one check: its full name, its current value and, for a check that is not OK, how to fix it. The hooks
+ * check also offers the logs, the only fix action this screen has.
+ */
 @Composable
-private fun CheckCard(
+private fun CheckDialog(
     check: HealthCheck,
-    value: String,
-    onFix: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val roles = NjTheme.roles
-    val tone = checkTone(roles, check.state)
-    NjCard(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusIconSquare(tone.icon, tone.color)
-            Spacer(Modifier.width(NjSpacing.m))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(checkTitle(check.id), style = MaterialTheme.typography.titleMedium, color = roles.tx)
-                Text(value, style = MaterialTheme.typography.bodyMedium, color = roles.mu)
-            }
-            Spacer(Modifier.width(NjSpacing.s))
-            NjBadge(text = stringResource(tone.label), color = tone.color)
-        }
-        if (check.needsFix) {
-            NjTonalButton(
-                text = stringResource(R.string.onb_how_to_fix),
-                onClick = onFix,
-                modifier = Modifier.fillMaxWidth().padding(top = NjSpacing.m),
-            )
-        }
-    }
-}
-
-/** Build (tap copies the full fingerprint) and versions: facts, not checks. */
-@Composable
-private fun DetailsGroup(
-    state: HealthUiState,
-    onCopyFingerprint: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NjGroup(modifier = modifier) {
-        // Label on top, value below: a long value wraps under its label and can never collide with it.
-        NjListRow(
-            title = stringResource(R.string.health_build),
-            supporting = shortFingerprint(state.buildFull).ifBlank { stringResource(R.string.health_unknown) },
-            onClick = onCopyFingerprint,
-            showChevron = false,
-        )
-        NjRowDivider()
-        NjListRow(
-            title = stringResource(R.string.health_versions),
-            supporting =
-                stringResource(
-                    R.string.health_app_version,
-                    state.appVersion,
-                    state.payloadVersion ?: stringResource(R.string.health_unknown),
-                ),
-        )
-    }
-}
-
-/** The help for one check. The hooks check also offers the logs, the only fix action this screen has. */
-@Composable
-private fun FixDialog(
-    id: HealthCheckId,
     state: HealthUiState,
     onDismiss: () -> Unit,
     onOpenLogs: () -> Unit,
 ) {
-    val logs = HealthChecklist.fix(id) == HealthFix.OPEN_LOGS
+    val logs = check.needsFix && HealthChecklist.fix(check.id) == HealthFix.OPEN_LOGS
+    val value =
+        if (check.state == HealthCheckState.UNKNOWN) {
+            stringResource(R.string.health_check_unknown_value)
+        } else {
+            checkValue(check.id, state)
+        }
+    val fix = if (check.needsFix) fixText(check.id, state) else ""
     NjDialog(
-        title = checkTitle(id),
-        text = fixText(id, state),
+        title = checkTitle(check.id),
+        text = listOf(value, fix).filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
         confirmText = stringResource(if (logs) R.string.health_logs else R.string.action_ok),
         dismissText = if (logs) stringResource(R.string.action_close) else null,
         onDismiss = onDismiss,
@@ -652,94 +518,37 @@ private fun copy(
 
 // ------------------------------------------------------------------ previews
 
+@Composable
+private fun PreviewHealth(
+    state: HealthUiState,
+    researcher: Boolean,
+) {
+    HealthContent(
+        state = state,
+        researcher = researcher,
+        snackbar = SnackbarHostState(),
+        onBack = {},
+        onRefresh = {},
+        onCopyFingerprint = {},
+        onOpenBlindSpots = {},
+        onOpenLogs = {},
+    )
+}
+
 @Preview(name = "status light", heightDp = 1600)
 @Composable
 private fun HealthLightPreview() {
-    PreviewTheme(themeMode = ThemeMode.LIGHT) {
-        HealthContent(
-            state = previewHealth(),
-            researcher = true,
-            snackbar = SnackbarHostState(),
-            onBack = {},
-            onRefresh = {},
-            onCopyFingerprint = {},
-            onOpenBlindSpots = {},
-            onOpenLogs = {},
-        )
-    }
+    PreviewTheme(themeMode = ThemeMode.LIGHT) { PreviewHealth(HealthSamples.Ready, researcher = true) }
 }
 
 @Preview(name = "status dark", heightDp = 1600, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun HealthDarkPreview() {
-    PreviewTheme(themeMode = ThemeMode.DARK) {
-        HealthContent(
-            state = previewHealth(),
-            researcher = false,
-            snackbar = SnackbarHostState(),
-            onBack = {},
-            onRefresh = {},
-            onCopyFingerprint = {},
-            onOpenBlindSpots = {},
-            onOpenLogs = {},
-        )
-    }
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewHealth(HealthSamples.Ready, researcher = false) }
 }
 
 @Preview(name = "status problems dark", heightDp = 1600, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun HealthProblemsDarkPreview() {
-    PreviewTheme(themeMode = ThemeMode.DARK) {
-        HealthContent(
-            state =
-                previewHealth().copy(
-                    heroTitle = "Not active",
-                    heroBody = "The module is not loaded.",
-                    heroSeverity = Severity.SUSPICIOUS,
-                    moduleState = ModuleInstallState.PENDING_REBOOT,
-                    rooted = null,
-                    payloadVersion = null,
-                    hooksLive = 4,
-                    lostEvents = 3,
-                    rules = RulesHealth(behind = true),
-                    payloadNewer = true,
-                ),
-            researcher = true,
-            snackbar = SnackbarHostState(),
-            onBack = {},
-            onRefresh = {},
-            onCopyFingerprint = {},
-            onOpenBlindSpots = {},
-            onOpenLogs = {},
-        )
-    }
+    PreviewTheme(themeMode = ThemeMode.DARK) { PreviewHealth(HealthSamples.Problems, researcher = true) }
 }
-
-private fun previewHealth(): HealthUiState =
-    HealthUiState(
-        loading = false,
-        report = previewReport(),
-        heroTitle = "Protected",
-        heroBody = "NightJar monitors SIM 1 and SIM 2.",
-        heroSeverity = Severity.INFO,
-        moduleState = ModuleInstallState.INSTALLED,
-        rootManager = "Magisk",
-        rootVersion = "28.1",
-        rooted = true,
-        framework = true,
-        buildFull = "google/akita/akita:17/CP3A/261005:user/release-keys",
-        appVersion = "0.3.2",
-        payloadVersion = "0.3.1",
-        hooksLive = 6,
-        hooksTotal = 6,
-        coverage = listOf(CoverageRow(ClassId.SILENT, "Silent SMS (Type 0)", null)),
-    )
-
-private fun previewReport(): ProtectionReport =
-    ProtectionReport(
-        state = ProtectionState.PROTECTED,
-        reason = ProtectionReason.NONE,
-        blockingPaused = false,
-        firewallAvailable = true,
-        firewallEnabled = true,
-    )

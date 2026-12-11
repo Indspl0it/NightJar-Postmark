@@ -17,7 +17,14 @@ enum class HealthCheckId {
     STORAGE,
 }
 
-enum class HealthCheckState { OK, WARNING, FAILED }
+enum class HealthCheckState {
+    OK,
+    WARNING,
+    FAILED,
+
+    /** NightJar could not read the value. This is not a fault: the row is neutral and has no "How to fix". */
+    UNKNOWN,
+}
 
 /** What "How to fix" opens: a help text, or the help text with a button to the logs. */
 enum class HealthFix { HELP, OPEN_LOGS }
@@ -26,7 +33,8 @@ data class HealthCheck(
     val id: HealthCheckId,
     val state: HealthCheckState,
 ) {
-    val needsFix: Boolean get() = state != HealthCheckState.OK
+    /** True for a check with a result that is not OK. A check without a result ([HealthCheckState.UNKNOWN]) is not open. */
+    val needsFix: Boolean get() = state == HealthCheckState.WARNING || state == HealthCheckState.FAILED
 }
 
 /**
@@ -42,19 +50,25 @@ object HealthChecklist {
         researcher: Boolean,
     ): List<HealthCheck> =
         buildList {
-            add(HealthCheck(HealthCheckId.MODULE, moduleState(state.moduleState)))
+            // Without a module read there is no proof of a fault, so the module and framework rows have no result.
+            val unknown = HealthCheckState.UNKNOWN
+            add(HealthCheck(HealthCheckId.MODULE, if (state.moduleKnown) moduleState(state.moduleState) else unknown))
             state.payloadNewer?.let { newer -> add(entry(HealthCheckId.MODULE_VERSION, ok = !newer)) }
             add(HealthCheck(HealthCheckId.ROOT, rootState(state.rooted)))
-            add(entry(HealthCheckId.FRAMEWORK, ok = state.framework, otherwise = HealthCheckState.FAILED))
+            if (state.moduleKnown) {
+                add(entry(HealthCheckId.FRAMEWORK, ok = state.framework, otherwise = HealthCheckState.FAILED))
+            } else {
+                add(HealthCheck(HealthCheckId.FRAMEWORK, unknown))
+            }
             state.rules?.let { rules -> add(HealthCheck(HealthCheckId.RULES, rulesState(rules))) }
             if (researcher && state.hooksTotal > 0) {
-                add(entry(HealthCheckId.HOOKS, ok = state.hooksLive == state.hooksTotal))
+                add(entry(HealthCheckId.HOOKS, ok = state.hooksLive + state.hooksNotApplicable == state.hooksTotal))
             }
             add(entry(HealthCheckId.EVENTS, ok = state.lostEvents <= 0))
             add(entry(HealthCheckId.STORAGE, ok = !state.showDatabaseRow))
         }
 
-    /** The number of checks that are not OK, for the status card badge. */
+    /** The number of checks with a result that is not OK, for the status card. */
     fun issueCount(checks: List<HealthCheck>): Int = checks.count { it.needsFix }
 
     fun fix(id: HealthCheckId): HealthFix = if (id == HealthCheckId.HOOKS) HealthFix.OPEN_LOGS else HealthFix.HELP

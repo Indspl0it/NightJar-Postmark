@@ -21,7 +21,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
@@ -29,6 +28,8 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,7 @@ import dev.nightjar.app.ui.components.NjGlassBar
 import dev.nightjar.app.ui.components.NjGlassBarItem
 import dev.nightjar.app.ui.components.NjGlassBarSpec
 import dev.nightjar.app.ui.components.NjInfoBanner
+import dev.nightjar.app.ui.components.NjSnackbarHost
 import dev.nightjar.app.ui.components.njFloatingBarBottomMargin
 import dev.nightjar.app.ui.components.njFloatingBarContentInset
 import dev.nightjar.app.ui.theme.NjSpacing
@@ -97,7 +99,7 @@ fun navLayoutFor(
 /**
  * The app shell (S04, S05).
  *
- * - a floating tab bar (solid, in the Monet colours of the phone) below 840 dp, the Material bar when [floatingBar] is
+ * - a floating tab bar (solid, tonal, no outline and no shadow) below 840 dp, the Material bar when [floatingBar] is
  *   off, and the navigation rail at Expanded width ([navLayoutFor]);
  * - the floating bar belongs to the tab roots: the shell gives it to them in [LocalNjTabBar], so a screen that opens
  *   slides over it;
@@ -129,7 +131,10 @@ fun NightjarShell(
     BoxWithConstraints(modifier) {
         val layout = if (showNavigation) navLayoutFor(maxWidth.value, floatingBar) else NavLayout.NONE
         val density = LocalDensity.current
-        val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
+        // Only the open/closed flip is read here. A direct read of the inset would recompose the whole shell on every
+        // frame of the keyboard animation.
+        val ime = WindowInsets.ime
+        val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
         val navigationBarInset: Dp = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
         // The keyboard hides the floating bar: the screen then uses the normal safe-drawing insets.
         val floating = layout == NavLayout.FLOATING_BAR && !keyboardOpen
@@ -144,10 +149,12 @@ fun NightjarShell(
                     NavLayout.RAIL -> NavigationSuiteType.NavigationRail
                 },
             containerColor = MaterialTheme.colorScheme.background,
+            // The bar and the rail are `s1`, with no top line and no shadow. The selected item gets the accent
+            // container pill from the colour scheme.
             navigationSuiteColors =
                 NavigationSuiteDefaults.colors(
-                    navigationBarContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    navigationRailContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    navigationBarContainerColor = NjTheme.roles.s1,
+                    navigationRailContainerColor = NjTheme.roles.s1,
                 ),
             navigationSuiteItems = {
                 TopDestination.entries.forEach { destination ->
@@ -176,7 +183,7 @@ fun NightjarShell(
                             WindowInsets.safeDrawing
                         },
                     containerColor = MaterialTheme.colorScheme.background,
-                    snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = bottomInset)) },
+                    snackbarHost = { NjSnackbarHost(snackbarHostState, Modifier.padding(bottom = bottomInset)) },
                 ) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         // A slim inline note under the status bar, never a block; the screen below keeps its own title bar.
@@ -282,10 +289,11 @@ private fun NavIconBadge(
     val description = pluralStringResource(R.plurals.state_quarantine_badge, count, count)
     BadgedBox(
         badge = {
-            // Amber, the colour of "waits for you". The count is the number of "Waiting for you" in Messages.
+            // The accent, not amber: a count is not a severity mark. The count is the number of "Waiting for you" in
+            // Messages.
             Badge(
-                containerColor = NjTheme.roles.amb,
-                contentColor = NjTheme.roles.bg,
+                containerColor = NjTheme.roles.acc,
+                contentColor = NjTheme.roles.onAcc,
                 modifier =
                     Modifier.clearAndSetSemantics {
                         contentDescription = description

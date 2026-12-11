@@ -16,18 +16,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** The filter chips of the Messages list, in display order. */
-val FEED_CHIPS: List<FeedChip> =
-    listOf(
-        FeedChip.ALL,
-        FeedChip.SUSPICIOUS,
-        FeedChip.QUARANTINED,
-        FeedChip.OUTGOING,
-        FeedChip.BROADCASTS,
-        FeedChip.SIM1,
-        FeedChip.SIM2,
-    )
-
 /** Local day of a message, for the day headers (01). */
 fun feedDay(
     wallMs: Long,
@@ -145,38 +133,6 @@ fun supportsRuleSwipe(row: MessageListItem): Boolean =
 /** True when the class offers the "Mute" swipe (silent pings only, -06). */
 fun supportsMuteSwipe(row: MessageListItem): Boolean =
     ClassRegistry.of(row.classId).family == dev.nightjar.app.domain.ClassFamily.SILENT
-
-/** The number of narrowing conditions, shown as the filter button badge (05). */
-fun activeFilterCount(spec: FilterSpec): Int {
-    var count = 0
-    if (spec.classIds.isNotEmpty()) count++
-    if (spec.severities.isNotEmpty()) count++
-    if (spec.direction != null) count++
-    if (spec.fromWall != null || spec.toWall != null) count++
-    if (spec.subId != null) count++
-    if (spec.unreviewedOnly) count++
-    if (spec.starredOnly) count++
-    if (!spec.search.isNullOrBlank()) count++
-    if (!spec.originatorQuery.isNullOrBlank()) count++
-    if (spec.port != null) count++
-    if (!spec.contentType.isNullOrBlank()) count++
-    if (!spec.packageQuery.isNullOrBlank()) count++
-    if (!spec.showDeliveryReports) count++
-    // Home drill-downs set these; the sheet has no control for them, so the badge is the only sign.
-    if (spec.fates.isNotEmpty()) count++
-    if (spec.attentionOnly) count++
-    return count
-}
-
-/** Range of [query] inside [text], ignoring case; null when absent or blank (04 highlight). */
-fun highlightRange(
-    text: String,
-    query: String?,
-): IntRange? {
-    if (query.isNullOrBlank()) return null
-    val index = text.indexOf(query, ignoreCase = true)
-    return if (index < 0) null else index until (index + query.length)
-}
 
 /** Classes offered in the filter sheet, in registry order. */
 fun filterableClasses(): List<ClassId> = ClassRegistry.all().filter { it.feedVisible }.map { it.classId }

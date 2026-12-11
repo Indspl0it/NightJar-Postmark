@@ -90,18 +90,18 @@ class NjPaletteContrastTest {
     }
 
     @Test
-    fun `true black uses bg 000000 and s1 0E1219`() {
+    fun `true black uses bg 000000 and s1 101216`() {
         val black = roles(NjSurfaceMode.BLACK)
         assertEquals(Color(0xFF000000), black.bg)
-        assertEquals(Color(0xFF0E1219), black.s1)
-        assertEquals(Color(0xFF0A0E15), roles(NjSurfaceMode.DARK).bg)
-        assertEquals(Color(0xFFF2F3F7), roles(NjSurfaceMode.LIGHT).bg)
+        assertEquals(Color(0xFF101216), black.s1)
+        assertEquals(Color(0xFF111318), roles(NjSurfaceMode.DARK).bg)
+        assertEquals(Color(0xFFF9F9FF), roles(NjSurfaceMode.LIGHT).bg)
     }
 
     @Test
     fun `the accent themes use the redesign values`() {
-        assertEquals(Color(0xFF8DB0FF), NjAccent.NIGHT_BLUE.dark)
-        assertEquals(Color(0xFF2F5BD3), NjAccent.NIGHT_BLUE.light)
+        assertEquals(Color(0xFFA6C8FF), NjAccent.NIGHT_BLUE.dark)
+        assertEquals(Color(0xFF415F91), NjAccent.NIGHT_BLUE.light)
         assertEquals(Color(0xFF7ED6A7), NjAccent.MOSS.dark)
         assertEquals(Color(0xFFB4500A), NjAccent.EMBER.light)
         assertEquals(Color(0xFFD4A5FF), NjAccent.ORCHID.dark)

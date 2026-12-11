@@ -1,5 +1,6 @@
 package dev.nightjar.app.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +23,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +35,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.nightjar.app.R
@@ -57,7 +61,11 @@ import dev.nightjar.contract.Severity
 
 // ------------------------------------------------------------------ buttons
 
-/** The single most important action on a screen. Filled. Use [destructive] for irreversible actions. */
+/**
+ * The single most important action on a screen: at most one per screen. Filled with the accent. [destructive] does not
+ * change the colour: no action is red, and a risky action gets a confirm step instead.
+ */
+@Suppress("UNUSED_PARAMETER") // `destructive` stays for the callers; it no longer changes the colour.
 @Composable
 fun NjPrimaryButton(
     text: String,
@@ -71,15 +79,7 @@ fun NjPrimaryButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        colors =
-            if (destructive) {
-                ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                )
-            } else {
-                ButtonDefaults.buttonColors()
-            },
+        colors = ButtonDefaults.buttonColors(),
     ) {
         ButtonContent(text, icon)
     }
@@ -100,8 +100,8 @@ fun NjTonalButton(
 }
 
 /**
- * A destructive action on a screen (Block similar, Delete): `s2` fill with the text in `hi`. The
- * confirm button of a dialog that cannot be undone uses [NjDialog] with `destructive = true`.
+ * A risky action on a screen (Block similar, Delete): a neutral `s3` fill with the main text colour. It is not red:
+ * red is kept for severity marks. An action that cannot be undone asks in a [NjDialog] first.
  */
 @Composable
 fun NjDangerButton(
@@ -116,13 +116,14 @@ fun NjDangerButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = roles.s2, contentColor = roles.hi),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = roles.s3, contentColor = roles.tx),
     ) {
         ButtonContent(text, icon)
     }
 }
 
-/** A low-emphasis action (Cancel, Learn more). No fill. */
+/** A low-emphasis action (Cancel, Learn more). No fill, text in the accent. [destructive] does not change the colour. */
+@Suppress("UNUSED_PARAMETER") // `destructive` stays for the callers; it no longer changes the colour.
 @Composable
 fun NjTextButton(
     text: String,
@@ -135,12 +136,7 @@ fun NjTextButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        colors =
-            if (destructive) {
-                ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.textButtonColors()
-            },
+        colors = ButtonDefaults.textButtonColors(),
     ) {
         Text(text)
     }
@@ -160,7 +156,10 @@ private fun ButtonContent(
 
 // ------------------------------------------------------------------ chips
 
-/** Non-interactive label chip (12 dp corners) in custom colours. Prefer [NjVerdictChip] for message outcomes. */
+/**
+ * Non-interactive label chip, fully round, neutral `s3` by default. Do not pass a severity colour as [container] or
+ * [content]: use [NjVerdictTag] for a verdict, so only its glyph has the colour.
+ */
 @Composable
 fun NjChip(
     text: String,
@@ -174,18 +173,22 @@ fun NjChip(
             modifier
                 .clip(NjShape.chip)
                 .background(container)
+                .heightIn(min = 26.dp)
                 .padding(horizontal = NjSpacing.s + 2.dp, vertical = NjSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(NjSpacing.xs))
         }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = content)
     }
 }
 
-/** Outcome chip: coloured by [verdict] (hidden, suspicious, quarantined, info) with an icon, never colour alone. */
+/**
+ * Outcome chip: a neutral `s3` tag with an icon for [verdict] (hidden, suspicious, on hold, info). Only the icon has a
+ * colour, and only for suspicious; the text is always the main text colour.
+ */
 @Composable
 fun NjVerdictChip(
     text: String,
@@ -200,7 +203,9 @@ fun NjVerdictChip(
             NjVerdict.QUARANTINED -> NjIcons.Lock
             NjVerdict.INFO -> NjIcons.Info
         }
-    NjChip(text = text, modifier = modifier, icon = icon, container = tone.container, content = tone.content)
+    NjTagRow(text = text, modifier = modifier) {
+        Icon(icon, contentDescription = null, tint = tone.accent, modifier = Modifier.size(16.dp))
+    }
 }
 
 /** [NjVerdictChip] for a contract [Severity], using the severity's own label. */
@@ -230,38 +235,63 @@ fun <T> NjFilterChips(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
     ) {
-        options.forEach { option ->
-            FilterChip(
-                selected = option.value in selected,
-                onClick = { onToggle(option.value) },
-                label = { Text(option.label, maxLines = 1) },
-                shape = NjShape.chip,
+        val roles = NjTheme.roles
+        val colors =
+            FilterChipDefaults.filterChipColors(
+                containerColor = roles.s2,
+                labelColor = roles.tx,
+                selectedContainerColor = roles.accContainer,
+                selectedLabelColor = roles.acc,
             )
+        options.forEach { option ->
+            key(option.value) {
+                // No outline: selection changes the fill. The chip draws 32 dp high inside a 48 dp touch target.
+                FilterChip(
+                    selected = option.value in selected,
+                    onClick = { onToggle(option.value) },
+                    label = { Text(option.label, maxLines = 1) },
+                    shape = NjShape.pill,
+                    colors = colors,
+                    border = null,
+                )
+            }
         }
     }
 }
 
 // ------------------------------------------------------------------ text fields
 
-/** Pill-shaped search box with a leading magnifier and a clear button once there is text. */
+/**
+ * Pill-shaped search box with a leading magnifier and a clear button once there is text. [leading] replaces the
+ * magnifier, for example with a Back button while the search is in use. [trailing] is a control after the clear
+ * button, for example the menu of the screen.
+ */
+@Suppress("ComposableLambdaParameterNaming") // Optional slots, not the main content. Callers pass them by name.
 @Composable
 fun NjSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
-        placeholder = { Text(placeholder) },
-        leadingIcon = { Icon(NjIcons.Search, contentDescription = null) },
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = leading ?: { Icon(NjIcons.Search, contentDescription = null) },
         trailingIcon =
-            if (value.isNotEmpty()) {
+            if (value.isNotEmpty() || trailing != null) {
                 {
-                    IconButton(onClick = { onValueChange("") }) {
-                        Icon(NjIcons.Close, contentDescription = stringResource(R.string.nj_cmp_search_clear))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (value.isNotEmpty()) {
+                            IconButton(onClick = { onValueChange("") }) {
+                                Icon(NjIcons.Close, contentDescription = stringResource(R.string.nj_cmp_search_clear))
+                            }
+                        }
+                        trailing?.invoke()
                     }
                 }
             } else {
@@ -281,7 +311,11 @@ fun NjSearchField(
     )
 }
 
-/** Standard outlined text field (16 dp corners) with an optional [supporting] line under it. */
+/**
+ * Standard text field: filled `s2`, 14 dp corners, no outline and no underline, with an optional [supporting] line under
+ * it. With [isError] the supporting line gets a warning icon and a heavier weight; it is never red. TalkBack still
+ * announces the error.
+ */
 @Composable
 fun NjTextField(
     value: String,
@@ -294,14 +328,28 @@ fun NjTextField(
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
-    OutlinedTextField(
+    val roles = NjTheme.roles
+    TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         label = { Text(label) },
         supportingText =
             if (supporting != null) {
-                { Text(supporting) }
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isError) {
+                            Icon(NjIcons.Warning, contentDescription = null, tint = roles.tx, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(NjSpacing.xs))
+                        }
+                        Text(
+                            supporting,
+                            style =
+                                if (isError) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                            color = if (isError) roles.tx else roles.mu,
+                        )
+                    }
+                }
             } else {
                 null
             },
@@ -310,6 +358,21 @@ fun NjTextField(
         enabled = enabled,
         keyboardOptions = keyboardOptions,
         shape = NjShape.field,
+        colors =
+            TextFieldDefaults.colors(
+                focusedContainerColor = roles.s2,
+                unfocusedContainerColor = roles.s2,
+                disabledContainerColor = roles.s2,
+                errorContainerColor = roles.s2,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                errorIndicatorColor = Color.Transparent,
+                focusedLabelColor = roles.acc,
+                unfocusedLabelColor = roles.mu,
+                errorLabelColor = roles.tx,
+                errorCursorColor = roles.acc,
+            ),
     )
 }
 
@@ -318,8 +381,10 @@ fun NjTextField(
 /**
  * Modal bottom sheet with an optional [title]. Content scrolls if it is taller than the sheet. Dismiss with a swipe, the
  * scrim or back; always call [onDismiss] to hide it. With [dismissible] false the sheet stays open until the caller
- * removes it.
+ * removes it. [footer] stays at the bottom of the sheet while the content scrolls, for the buttons of a long sheet.
+ * [scrollState] is the scroll position of the content; a caller passes its own to read it or to start scrolled.
  */
+@Suppress("ComposableLambdaParameterNaming") // `footer` is an optional slot, not the main content.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NjBottomSheet(
@@ -327,6 +392,8 @@ fun NjBottomSheet(
     modifier: Modifier = Modifier,
     title: String? = null,
     dismissible: Boolean = true,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // With [dismissible] false, a swipe, a scrim tap and Back cannot hide the sheet (the caller would refuse the
@@ -341,23 +408,37 @@ fun NjBottomSheet(
                 confirmValueChange = { value -> canHide || value != SheetValue.Hidden },
             ),
         sheetGesturesEnabled = dismissible,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = NjShape.sheet,
+        containerColor = NjTheme.roles.s1,
+        scrimColor = NjTheme.roles.scrim,
+        tonalElevation = 0.dp,
     ) {
-        Column(
-            modifier = Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = NjSpacing.m),
-        ) {
-            if (title != null) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
+        CompositionLocalProvider(LocalNjInSheet provides true) {
+            Column(Modifier.navigationBarsPadding()) {
+                Column(
+                    // Without a footer the content keeps its own height. With one, the content gets the height that
+                    // the footer leaves, and scrolls in it.
                     modifier =
                         Modifier
-                            .padding(horizontal = NjSpacing.m)
-                            .padding(bottom = NjSpacing.s)
-                            .semantics { heading() },
-                )
+                            .weight(1f, fill = false)
+                            .verticalScroll(scrollState)
+                            .padding(bottom = if (footer == null) NjSpacing.m else 0.dp),
+                ) {
+                    if (title != null) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = NjSpacing.m)
+                                    .padding(bottom = NjSpacing.s)
+                                    .semantics { heading() },
+                        )
+                    }
+                    content()
+                }
+                footer?.invoke(this)
             }
-            content()
         }
     }
 }
@@ -384,8 +465,9 @@ fun <T> NjChoiceSheet(
 }
 
 /**
- * Confirmation / form dialog. [text] is a plain message; [content] adds a form below it. The confirm button is red when
- * [destructive]. Pass [dismissText] = null for a single-button acknowledgement.
+ * Confirmation / form dialog on `s2` with 28 dp corners. [text] is a plain message; [content] adds a form below it.
+ * [destructive] does not make the confirm button red: the title and the text say what cannot be undone. Pass
+ * [dismissText] = null for a single-button acknowledgement.
  */
 @Composable
 fun NjDialog(
@@ -403,8 +485,12 @@ fun NjDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        shape = NjShape.card,
-        title = { Text(title) },
+        shape = NjShape.largeContainer,
+        containerColor = NjTheme.roles.s2,
+        titleContentColor = NjTheme.roles.tx,
+        textContentColor = NjTheme.roles.mu,
+        tonalElevation = 0.dp,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text =
             if (text != null || content != null) {
                 {
@@ -428,7 +514,7 @@ fun NjDialog(
     )
 }
 
-/** Tonal "disabled" caption under a control, 12 sp. */
+/** Caption under a control, 13 sp, in the secondary text colour. */
 @Composable
 fun NjCaption(
     text: String,

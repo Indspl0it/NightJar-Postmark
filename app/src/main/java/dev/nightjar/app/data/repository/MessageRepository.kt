@@ -50,6 +50,12 @@ import javax.inject.Singleton
  */
 private const val IDS_PER_STATEMENT = 500
 
+/**
+ * 15 minutes, the time slot of the "days with messages" query. Every time zone offset is a multiple of 15 minutes, so
+ * each slot lies in one local day.
+ */
+private const val ACTIVE_SLOT_MS = 900_000L
+
 /** The four week counters. [hidden] holds the other three: each of them is a subset of it. */
 data class WeekCounts(
     val hidden: Int = 0,
@@ -152,6 +158,16 @@ interface MessageRepository {
      * and "Invert selection" use it, so they work on the full list and not only on the loaded pages.
      */
     suspend fun feedIds(spec: FilterSpec): List<FeedIdRow>
+
+    /**
+     * The local days in [zone] from the day [from] up to and including the day [to] that have a message of the
+     * list. The date picker of the filter puts a dot on these days.
+     */
+    fun observeActiveDays(
+        from: LocalDate,
+        to: LocalDate,
+        zone: ZoneId,
+    ): Flow<Set<LocalDate>> = flowOf(emptySet())
 
     fun observeQuarantinedCount(): Flow<Int>
 
@@ -333,6 +349,24 @@ class RoomMessageRepository
                 contentTypeLike = a.contentTypeLike,
                 packageLike = a.packageLike,
             )
+        }
+
+        override fun observeActiveDays(
+            from: LocalDate,
+            to: LocalDate,
+            zone: ZoneId,
+        ): Flow<Set<LocalDate>> {
+            val fromWall = from.atStartOfDay(zone).toInstant().toEpochMilli()
+            val toWall =
+                to
+                    .plusDays(1)
+                    .atStartOfDay(zone)
+                    .toInstant()
+                    .toEpochMilli()
+            if (toWall <= fromWall) return flowOf(emptySet())
+            return messages.observeActiveSlots(fromWall, toWall, ACTIVE_SLOT_MS).map { slots ->
+                slots.mapTo(HashSet()) { slot -> Instant.ofEpochMilli(slot * ACTIVE_SLOT_MS).atZone(zone).toLocalDate() }
+            }
         }
 
         override fun observeQuarantinedCount(): Flow<Int> = messages.observeQuarantinedCount()

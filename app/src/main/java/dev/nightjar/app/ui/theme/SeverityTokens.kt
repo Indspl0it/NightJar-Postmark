@@ -24,10 +24,12 @@ data class NjStatusColors(
     val hi: Color,
 ) {
     companion object {
-        val Dark = NjStatusColors(ok = Color(0xFF5FD3A8), amb = Color(0xFFF4B740), sus = Color(0xFFFFA552), hi = Color(0xFFFF8A8A))
+        // Three hues only: green, amber and red. `amb` and `sus` share the amber, so a screen never shows two
+        // near-equal warm colours with different meanings.
+        val Dark = NjStatusColors(ok = Color(0xFF7FD69B), amb = Color(0xFFF2C46B), sus = Color(0xFFF2C46B), hi = Color(0xFFFF8A72))
 
-        // amb light is #9A6208, not #B7791F: that one has only 3.6:1 on white.
-        val Light = NjStatusColors(ok = Color(0xFF1B7F57), amb = Color(0xFF9A6208), sus = Color(0xFFB4500A), hi = Color(0xFFC02D2D))
+        // The light values keep the hue at a darker tone, for 4.5:1 or more on the light card colour.
+        val Light = NjStatusColors(ok = Color(0xFF2F7A2B), amb = Color(0xFF7C5400), sus = Color(0xFF7C5400), hi = Color(0xFFB53A22))
     }
 }
 

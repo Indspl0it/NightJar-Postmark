@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Device status: module, hooks and device profile, shown with Diagnostics and About. -->
+    <string name="nj_more_device_title">Device status</string>
+    <string name="nj_more_device_loading">NightJar reads the module state.</string>
+    <string name="nj_more_device_error">NightJar cannot read the module state.</string>
+    <string name="nj_more_device_retry">Read again</string>
+
+    <string name="nj_more_module_row">Module</string>
+    <string name="nj_more_module_active">Active. Version %1$s.</string>
+    <string name="nj_more_module_not_installed">Not installed. NightJar cannot see or stop messages without the module.</string>
+    <string name="nj_more_module_not_active">Installed, but not active. Turn the module on in LSPosed for the Phone app. Then restart the phone.</string>
+    <string name="nj_more_module_wrong_version">Module version %1$s does not match app version %2$s. Restart the phone to load the new module.</string>
+    <string name="nj_more_module_root_missing">Root access is missing. Give NightJar root access in your root manager.</string>
+    <string name="nj_more_module_action_setup">Open setup</string>
+
+    <string name="nj_more_hooks_row">Hooks</string>
+    <string name="nj_more_hooks_value">%1$d of %2$d live</string>
+    <string name="nj_more_hooks_none">No hook data. The module did not report in this boot.</string>
+    <string name="nj_more_hooks_partial">Some hooks are not live. NightJar can miss some message types on this build.</string>
+
+    <string name="nj_more_profile_row">Device profile</string>
+    <string name="nj_more_profile_known">Tested profile. This phone build is in the tested list.</string>
+    <string name="nj_more_profile_untested">No tested profile for this device yet</string>
+    <string name="nj_more_profile_untested_body">NightJar has no tested list of phone builds yet, so each phone shows this line. This is not a fault. The hook count above shows what works on this phone.</string>
+    <string name="nj_more_profile_mismatch">The phone build changed after the profile check. Restart the phone, then read this page again.</string>
+    <string name="nj_more_profile_no_session">Not read. The module is not active.</string>
+</resources>

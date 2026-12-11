@@ -132,6 +132,65 @@ fun verdictForTap(
     }
 }
 
+/** Why the action sheet of a class cannot offer one action. The sheet shows it as a short tag. */
+enum class ChoiceLimit {
+    /** No hook can hold or block the class ([EnforcementMatrix.noOwnEnforcementPoint]): the module only records it. */
+    NO_HOOK,
+
+    /** The matrix does not allow the action for the class. */
+    NOT_SUPPORTED,
+}
+
+/** One action of the action sheet of a class: the verdict, if it is the active one, and why it is off (or null). */
+data class ActionChoice(
+    val verdict: Verdict,
+    val selected: Boolean,
+    val limit: ChoiceLimit?,
+) {
+    val enabled: Boolean get() = limit == null
+}
+
+/** The order of the actions in the action sheet: from the weakest to the strongest. */
+private val ChoiceOrder = listOf(Verdict.ALLOW, Verdict.NOTIFY, Verdict.QUARANTINE, Verdict.BLOCK)
+
+/**
+ * The four actions of the action sheet for [row]. An action that the matrix does not allow stays in the list with its
+ * limit, so the user sees that the action exists and why this class does not have it.
+ */
+fun actionChoices(row: FirewallRow): List<ActionChoice> {
+    val noHook = EnforcementMatrix.noOwnEnforcementPoint(row.classId)
+    return ChoiceOrder.map { verdict ->
+        val stops = verdict == Verdict.QUARANTINE || verdict == Verdict.BLOCK
+        ActionChoice(
+            verdict = verdict,
+            selected = verdict == row.action,
+            limit =
+                when {
+                    verdict in row.allowedActions -> null
+                    noHook && stops -> ChoiceLimit.NO_HOOK
+                    else -> ChoiceLimit.NOT_SUPPORTED
+                },
+        )
+    }
+}
+
+/**
+ * The verdict to write when the user selects [verdict] in the action sheet of [row], or null when nothing must change:
+ * the action is already active or the matrix does not allow it.
+ */
+fun verdictForChoice(
+    row: FirewallRow,
+    verdict: Verdict,
+): Verdict? =
+    when {
+        verdict !in row.allowedActions -> null
+        verdict == row.action -> null
+        else -> verdict
+    }
+
+/** True when the module can only record the class and its action is Allow: the row then says "Record only". */
+fun FirewallRow.recordOnly(): Boolean = action == Verdict.ALLOW && EnforcementMatrix.noOwnEnforcementPoint(classId)
+
 /** The verdict of the Allow segment: NOTIFY when "Notify me" is on, ALLOW when it is off. */
 fun allowVerdict(notify: Boolean): Verdict = if (notify) Verdict.NOTIFY else Verdict.ALLOW
 

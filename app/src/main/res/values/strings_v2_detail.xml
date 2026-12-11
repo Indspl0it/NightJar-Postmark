@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Message detail: timeline step names -->
+    <string name="v2det_tl_received">Received</string>
+    <string name="v2det_tl_sent">Sent</string>
+    <string name="v2det_tl_classified">Classified</string>
+    <string name="v2det_tl_rule">Rule matched</string>
+    <string name="v2det_tl_report">Delivery report</string>
+    <string name="v2det_tl_report_of">Sent message</string>
+    <string name="v2det_report_delivered">Delivered</string>
+    <string name="v2det_report_pending">Pending</string>
+    <string name="v2det_report_failed">Failed</string>
+    <string name="v2det_report_unknown">Unknown</string>
+    <string name="v2det_no_effect">No effect</string>
+    <!-- Screen reader: step number, what happened, time -->
+    <string name="v2det_step_cd">Step %1$d. %2$s. %3$s</string>
+
+    <!-- Message detail: group captions -->
+    <string name="v2det_group_detections">Detections</string>
+    <string name="v2det_group_format">Format errors</string>
+    <string name="v2det_group_policy">Policy</string>
+    <string name="v2det_group_size">Size</string>
+    <string name="v2det_group_addresses">Addresses</string>
+    <string name="v2det_group_tpdu">TPDU</string>
+    <string name="v2det_group_headers">UDH · WSP</string>
+    <string name="v2det_group_parts">Parts</string>
+
+    <!-- Message detail: row keys -->
+    <string name="v2det_k_smsc">SMSC</string>
+    <string name="v2det_k_app">App</string>
+    <string name="v2det_k_pid">PID</string>
+    <string name="v2det_k_dcs">DCS</string>
+    <string name="v2det_k_udl">UDL</string>
+    <string name="v2det_k_part_count">Part count</string>
+    <string name="v2det_k_clamp_reason">Limit reason</string>
+    <string name="v2det_k_policy">Policy now</string>
+    <string name="v2det_k_rule_effect">Rule effect</string>
+    <string name="v2det_k_release">Release</string>
+    <string name="v2det_k_type">Type</string>
+    <string name="v2det_k_format">Format</string>
+    <string name="v2det_k_times">Times</string>
+    <string name="v2det_k_waiting">Waiting</string>
+    <string name="v2det_k_purge">Removed on</string>
+
+    <!-- Message detail: row values -->
+    <string name="v2det_v_custom">Custom rules</string>
+    <string name="v2det_v_blocking_off">Blocking off</string>
+    <string name="v2det_v_none">None</string>
+    <string name="v2det_v_not_possible">Not possible</string>
+    <string name="v2det_v_corrected">Corrected</string>
+    <string name="v2det_v_malformed">Malformed</string>
+    <!-- The rule action before and after a safety limit, for example "Block → Hold" -->
+    <string name="v2det_clamp_value">%1$s → %2$s</string>
+    <!-- A time range, for example "21:14 – 21:15" -->
+    <string name="v2det_time_range">%1$s – %2$s</string>
+    <!-- A size in bytes, for example "140 B" -->
+    <string name="v2det_bytes">%1$d B</string>
+
+    <!-- Message detail: size bar -->
+    <string name="v2det_size_header">Header</string>
+    <string name="v2det_size_udh">UDH</string>
+    <string name="v2det_size_wsp">WSP</string>
+    <string name="v2det_size_body">Body</string>
+    <!-- Screen reader: the size split as one list -->
+    <string name="v2det_size_cd">Size %1$s. %2$s</string>
+
+    <!-- Message detail: anomalies. Screen reader: name, code, strength word -->
+    <string name="v2det_anomaly_cd">%1$s. Code %2$s. Strength %3$s</string>
+
+    <!-- Message detail: message text -->
+    <plurals name="v2det_chars">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <string name="v2det_text_show">Show text</string>
+    <string name="v2det_text_hide">Hide text</string>
+
+    <!-- Message detail: actions -->
+    <string name="v2det_allow_sender">Allow sender</string>
+    <string name="v2det_trust_app">Trust app</string>
+    <string name="v2det_block_similar">Block similar</string>
+
+    <!-- Message detail: raw PDU -->
+    <string name="v2det_raw_all">All %1$d B</string>
+    <string name="v2det_raw_less">Less</string>
+    <string name="v2det_select_field">Select field</string>
+    <!-- Screen reader: the raw bytes of the message -->
+    <string name="v2det_raw_cd">Raw PDU. %1$d bytes</string>
+</resources>

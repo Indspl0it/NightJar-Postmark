@@ -8,7 +8,6 @@ import dev.nightjar.app.data.repository.WeekCounts
 import dev.nightjar.app.data.repository.WeekDay
 import dev.nightjar.app.domain.ClassRegistry
 import dev.nightjar.app.domain.protection.ProtectionReport
-import dev.nightjar.contract.ClassId
 import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Fate
 import dev.nightjar.contract.ProtectionState
@@ -42,9 +41,6 @@ fun attentionTagSeverity(row: MessageListItem): Severity? = row.severity.takeIf 
 
 /** Filter behind the "Needs attention" rows and "View all": held or Suspicious messages that are not reviewed. */
 val ATTENTION_FILTER: FilterSpec = FilterSpec(attentionOnly = true)
-
-/** Filter behind a "By type" row (05). */
-fun classFilter(classId: ClassId): FilterSpec = FilterSpec(classIds = setOf(classId))
 
 /** Filter behind one chart bar (04): the whole local day of [day]. */
 fun dayFilter(

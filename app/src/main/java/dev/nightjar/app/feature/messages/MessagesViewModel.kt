@@ -1,5 +1,6 @@
 package dev.nightjar.app.feature.messages
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.nightjar.app.core.settings.SettingsStore
+import dev.nightjar.app.data.db.FeedIdRow
 import dev.nightjar.app.data.model.FeedChip
 import dev.nightjar.app.data.model.FilterSpec
 import dev.nightjar.app.data.model.MessageListItem
@@ -14,9 +16,12 @@ import dev.nightjar.app.data.model.MuteScope
 import dev.nightjar.app.data.repository.Clock
 import dev.nightjar.app.data.repository.MessageRepository
 import dev.nightjar.app.data.repository.MuteRepository
+import dev.nightjar.app.domain.protection.ProtectionReport
 import dev.nightjar.app.feature.classify.QuarantineReleaser
-import dev.nightjar.app.feature.classify.ReleaseOutcome
+import dev.nightjar.app.feature.detail.ReleaseAttempt
+import dev.nightjar.app.feature.detail.attemptRelease
 import dev.nightjar.app.feature.export.ExportRequestStore
+import dev.nightjar.app.feature.protection.ProtectionMonitor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -27,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -34,6 +40,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.util.Locale
 import javax.inject.Inject
 
 /** (01, 10). */
@@ -50,9 +58,16 @@ data class MessagesUiState(
     val selectedRowId: Long? = null,
     /** `privacy.maskNumbers`, applied when a row is drawn, never when it is stored. */
     val maskNumbers: Boolean = false,
-    /** Narrowing conditions of [spec], shown as the badge on the filter button (05). */
+    /** The number on the Filter button ([filterBadgeCount]). */
     val activeFilterCount: Int = 0,
-)
+    /** The number of messages behind each quick chip, counted without any filter and without the search text. */
+    val counts: QuickCounts = QuickCounts(),
+    /** "Select" of the menu started the selection mode. It also is on with an empty [selection]. */
+    val selectionMode: Boolean = false,
+) {
+    /** True while the user selects messages: after a long press on a row, or after "Select" of the menu. */
+    val selecting: Boolean get() = selectionMode || selection.isNotEmpty()
+}
 
 /** One-off messages, localised by the screen so the ViewModel stays free of Android resources. */
 enum class MessagesMessage {
@@ -66,9 +81,6 @@ enum class MessagesMessage {
 
     /** The Release button of a held row worked. */
     RELEASED,
-
-    /** No releaser is bound, for example the module is not running. */
-    RELEASE_UNAVAILABLE,
 
     /** The Block button of a held row blocked it. */
     HELD_BLOCKED,
@@ -89,26 +101,32 @@ sealed interface MessagesEvent {
         val messageId: Long,
     ) : MessagesEvent
 
-    /** The release did not work. [code] is a technical `RELEASE_*` code without message content. */
+    /**
+     * The release did not work. [text] gives the cause and the next action, the same text as Home and the detail
+     * screen show for this cause. It has no placeholders and no message content.
+     */
     data class ReleaseFailed(
-        val code: String,
+        @param:StringRes val text: Int,
     ) : MessagesEvent
 }
 
 /** User intents of Messages. */
 sealed interface MessagesAction {
-    data class SelectChip(
-        val chip: FeedChip,
+    /** A tap on a quick chip: the chip replaces every condition of the filter. The search text stays. */
+    data class SelectQuick(
+        val chip: QuickChip,
     ) : MessagesAction
 
-    /** Shows or hides delivery reports (the chip "Delivery reports"). */
-    data object ToggleReports : MessagesAction
+    /** A tap on the cross of a condition chip: that condition goes, the others stay. */
+    data class RemoveFilter(
+        val filter: ActiveFilter,
+    ) : MessagesAction
 
-    /** Removes the active chip "Blocked" (`fates`). */
-    data object ClearFates : MessagesAction
+    /** "Select" of the menu: the selection mode starts with no row selected. */
+    data object StartSelection : MessagesAction
 
-    /** Removes the active chip "Needs attention" (`attentionOnly`). */
-    data object ClearAttention : MessagesAction
+    /** "Mark all reviewed" of the menu: every row of the current list (filter and search) gets the mark. */
+    data object MarkAllReviewed : MessagesAction
 
     data class Search(
         val query: String,
@@ -168,6 +186,14 @@ sealed interface MessagesAction {
     data class BlockHeld(
         val row: MessageListItem,
     ) : MessagesAction
+
+    /**
+     * The local date, the time zone and the first day of the week of the screen. A relative date filter ("Today",
+     * "This week") gets its dates from them, so it shows the new day after midnight.
+     */
+    data class SetCalendar(
+        val calendar: FeedCalendar,
+    ) : MessagesAction
 }
 
 /**
@@ -188,7 +214,11 @@ class MessagesViewModel
         private val settings: SettingsStore,
         private val clock: Clock,
         private val releasers: Set<@JvmSuppressWildcards QuarantineReleaser>,
+        private val protection: ProtectionMonitor,
     ) : ViewModel() {
+        /** Today, the time zone and the first day of the week. The screen replaces it with its own values. */
+        private val calendar = MutableStateFlow(FeedCalendar.of(clock.now(), ZoneId.systemDefault(), Locale.getDefault()))
+
         private val state = MutableStateFlow(MessagesUiState())
         val uiState: StateFlow<MessagesUiState> = state.asStateFlow()
 
@@ -202,8 +232,15 @@ class MessagesViewModel
         /** The running "Select all" or "Invert selection" query. A new one replaces it. */
         private var selectAllJob: Job? = null
 
+        /**
+         * The filter of the list: the filter of the user, with the dates of a relative preset computed for today
+         * ([resolveLiveRange]).
+         */
+        private val listFilter: Flow<FilterSpec> =
+            combine(feedFilter.spec, calendar) { spec, dates -> resolveLiveRange(spec, dates) }.distinctUntilChanged()
+
         val feed: Flow<PagingData<MessageListItem>> =
-            feedFilter.spec
+            listFilter
                 .flatMapLatest { spec -> messages.feed(spec) }
                 .cachedIn(viewModelScope)
 
@@ -249,16 +286,31 @@ class MessagesViewModel
                                     echo = echo,
                                     writtenHere = echo == writtenSearch,
                                 ),
-                            activeFilterCount = activeFilterCount(spec),
+                            activeFilterCount = filterBadgeCount(spec),
                         )
                     }
                 }
             }
             viewModelScope.launch {
                 // Follows the database as well as the filter: a message arriving or being deleted changes the total.
-                feedFilter.spec
+                listFilter
                     .flatMapLatest { spec -> messages.observeCount(spec).map<Int, Int?> { it }.catch { emit(null) } }
                     .collect { count -> state.update { it.copy(total = count) } }
+            }
+            viewModelScope.launch {
+                // The counts of the quick chips: the unfiltered list and each chip on it. They follow the database
+                // and the "Delivery reports" setting, not the filter. A failed query leaves its chip without a count.
+                feedFilter.spec
+                    .map { baseSpec(it) }
+                    .distinctUntilChanged()
+                    .flatMapLatest { base ->
+                        combine(
+                            quickCount(QuickChip.ALL, base),
+                            quickCount(QuickChip.THREATS, base),
+                            quickCount(QuickChip.ON_HOLD, base),
+                            quickCount(QuickChip.BLOCKED, base),
+                        ) { all, threats, onHold, blocked -> QuickCounts(all, threats, onHold, blocked) }
+                    }.collect { counts -> state.update { it.copy(counts = counts) } }
             }
             viewModelScope.launch {
                 messages.observeQuarantinedCount().collect { count -> state.update { it.copy(quarantineCount = count) } }
@@ -277,107 +329,109 @@ class MessagesViewModel
             }
         }
 
+        /** The number of rows of the quick chip [chip] on the unfiltered list [base]; null when the query fails. */
+        private fun quickCount(
+            chip: QuickChip,
+            base: FilterSpec,
+        ): Flow<Int?> = messages.observeCount(quickSpec(chip, base)).map<Int, Int?> { it }.catch { emit(null) }
+
         fun onAction(action: MessagesAction) {
+            // One line per action. An action with more than one step has its own function, so the compiler still
+            // checks that every action has a branch.
             when (action) {
-                is MessagesAction.SelectChip -> {
-                    feedFilter.selectChip(action.chip)
-                }
+                is MessagesAction.SelectQuick -> feedFilter.apply(withQuickChip(feedFilter.spec.value, action.chip))
+                is MessagesAction.RemoveFilter -> feedFilter.apply(feedFilter.spec.value.without(action.filter))
+                MessagesAction.StartSelection -> state.update { it.copy(selectionMode = true) }
+                MessagesAction.MarkAllReviewed -> markAllReviewed()
+                is MessagesAction.Search -> search(action.query)
+                is MessagesAction.OpenInPane -> state.update { it.copy(selectedRowId = action.messageId) }
+                MessagesAction.ClosePane -> state.update { it.copy(selectedRowId = null) }
+                MessagesAction.ClearSelection -> clearSelection()
+                MessagesAction.SelectAll -> selectFromList(invert = false)
+                MessagesAction.InvertSelection -> selectFromList(invert = true)
+                is MessagesAction.SwipeReviewed -> swipeReviewed(action.row)
+                is MessagesAction.SwipeLeft -> swipeLeft(action.row)
+                is MessagesAction.MarkSelectionReviewed -> markSelectionReviewed(action.reviewed)
+                is MessagesAction.StarSelection -> star(state.value.selection.toList(), action.starred)
+                MessagesAction.AskDeleteSelection -> askDeleteSelection()
+                MessagesAction.ConfirmDelete -> confirmDelete()
+                MessagesAction.CancelDelete -> state.update { it.copy(deleteConfirm = null, deleteIncludesHeld = false) }
+                MessagesAction.ClearFilters -> clearFilters()
+                is MessagesAction.Mute -> mute(action.row)
+                is MessagesAction.Release -> release(action.row.id)
+                is MessagesAction.BlockHeld -> blockHeld(action.row.id)
+                is MessagesAction.SetCalendar -> calendar.value = action.calendar
+            }
+        }
 
-                MessagesAction.ToggleReports -> {
-                    val spec = feedFilter.spec.value
-                    val show = !spec.showDeliveryReports
-                    feedFilter.apply(spec.copy(showDeliveryReports = show))
-                    // The choice is kept in the settings, so the feed opens the same way next time.
-                    launchWrite { settings.setShowDeliveryReports(show) }
-                }
+        private fun search(query: String) {
+            state.update { it.copy(query = query) }
+            queryFlow.value = query
+        }
 
-                MessagesAction.ClearFates -> {
-                    feedFilter.apply(feedFilter.spec.value.copy(fates = emptySet()))
-                }
+        private fun swipeReviewed(row: MessageListItem) {
+            // Undo removes the mark only when this swipe set it.
+            setReviewed(listOf(row.id), true, undoIds = if (row.isReviewed) emptyList() else listOf(row.id))
+        }
 
-                MessagesAction.ClearAttention -> {
-                    feedFilter.apply(feedFilter.spec.value.copy(attentionOnly = false))
-                }
+        private fun markSelectionReviewed(reviewed: Boolean) {
+            val ids = state.value.selection.toList()
+            setReviewed(ids, reviewed, undoIds = ids.filterNot(selectedFacts::wasReviewed))
+        }
 
-                is MessagesAction.Search -> {
-                    state.update { it.copy(query = action.query) }
-                    queryFlow.value = action.query
-                }
+        private fun askDeleteSelection() {
+            val ids = state.value.selection.toList()
+            if (ids.isNotEmpty()) {
+                state.update { it.copy(deleteConfirm = ids, deleteIncludesHeld = selectedFacts.anyHeld(ids)) }
+            }
+        }
 
-                is MessagesAction.OpenInPane -> {
-                    state.update { it.copy(selectedRowId = action.messageId) }
-                }
+        /** "Clear" of the count line and of an empty list: every condition goes, the search text stays. */
+        private fun clearFilters() {
+            feedFilter.clearFilters()
+        }
 
-                MessagesAction.ClosePane -> {
-                    state.update { it.copy(selectedRowId = null) }
-                }
+        /** The current list as a filter: the filter of the user with its relative dates computed for today. */
+        private fun shownSpec(): FilterSpec = resolveLiveRange(feedFilter.spec.value, calendar.value)
 
-                MessagesAction.ClearSelection -> {
-                    clearSelection()
-                }
+        /**
+         * Every row of the current list: [MessageRepository.feedIds] for the filter and the search, and the held
+         * rows of "Waiting for you" when that section shows (it has held messages of every age).
+         */
+        private suspend fun listedRows(): List<FeedIdRow> {
+            val listed = messages.feedIds(shownSpec())
+            return if (showsWaitingSection(feedFilter.spec.value, state.value.quarantineCount)) {
+                (listed + messages.feedIds(FilterSpec(chip = FeedChip.QUARANTINED))).distinctBy { it.id }
+            } else {
+                listed
+            }
+        }
 
-                MessagesAction.SelectAll -> {
-                    selectFromList(invert = false)
+        /**
+         * "Mark all reviewed": the mark for every row of the current list, not only for the loaded pages. Undo
+         * removes the mark from the rows that did not have it.
+         */
+        private fun markAllReviewed() {
+            viewModelScope.launch {
+                val rows = catching { listedRows() }
+                if (rows == null) {
+                    events.send(MessagesEvent.Snack(MessagesMessage.FAILED))
+                    return@launch
                 }
-
-                MessagesAction.InvertSelection -> {
-                    selectFromList(invert = true)
-                }
-
-                is MessagesAction.SwipeReviewed -> {
-                    val row = action.row
-                    // Undo removes the mark only when this swipe set it.
-                    setReviewed(listOf(row.id), true, undoIds = if (row.isReviewed) emptyList() else listOf(row.id))
-                }
-
-                is MessagesAction.SwipeLeft -> {
-                    swipeLeft(action.row)
-                }
-
-                is MessagesAction.MarkSelectionReviewed -> {
-                    val ids = state.value.selection.toList()
-                    setReviewed(ids, action.reviewed, undoIds = ids.filterNot(selectedFacts::wasReviewed))
-                }
-
-                is MessagesAction.StarSelection -> {
-                    star(state.value.selection.toList(), action.starred)
-                }
-
-                MessagesAction.AskDeleteSelection -> {
-                    val ids = state.value.selection.toList()
-                    if (ids.isNotEmpty()) {
-                        state.update { it.copy(deleteConfirm = ids, deleteIncludesHeld = selectedFacts.anyHeld(ids)) }
-                    }
-                }
-
-                MessagesAction.ConfirmDelete -> {
-                    confirmDelete()
-                }
-
-                MessagesAction.CancelDelete -> {
-                    state.update { it.copy(deleteConfirm = null, deleteIncludesHeld = false) }
-                }
-
-                MessagesAction.ClearFilters -> {
-                    feedFilter.reset()
-                    queryFlow.value = ""
-                }
-
-                is MessagesAction.Mute -> {
-                    mute(action.row)
-                }
-
-                is MessagesAction.Release -> {
-                    release(action.row.id)
-                }
-
-                is MessagesAction.BlockHeld -> {
-                    blockHeld(action.row.id)
+                val pending = rows.filterNot { it.isReviewed }.map { it.id }
+                if (pending.isEmpty()) {
+                    // Every row has the mark already. The message says so, and there is nothing to undo.
+                    events.send(MessagesEvent.Snack(MessagesMessage.REVIEWED))
+                } else {
+                    setReviewed(pending, reviewed = true, undoIds = pending)
                 }
             }
         }
 
-        /** Long-press starts multi-select with the pressed row (07). */
+        /**
+         * A long press starts multi-select with the pressed row (07). When the last selected row is deselected,
+         * the selection mode ends.
+         */
         fun toggleSelection(row: MessageListItem) {
             val id = row.id
             if (id in state.value.selection) {
@@ -385,14 +439,17 @@ class MessagesViewModel
             } else {
                 selectedFacts.note(id, row.isReviewed, isHeld(row))
             }
-            state.update { it.copy(selection = if (id in it.selection) it.selection - id else it.selection + id) }
+            state.update {
+                val next = if (id in it.selection) it.selection - id else it.selection + id
+                it.copy(selection = next, selectionMode = it.selectionMode && next.isNotEmpty())
+            }
         }
 
         /** Ends multi-select and forgets the facts noted at selection. */
         private fun clearSelection() {
             selectAllJob?.cancel()
             selectedFacts.clear()
-            state.update { it.copy(selection = emptySet()) }
+            state.update { it.copy(selection = emptySet(), selectionMode = false) }
         }
 
         /**
@@ -402,11 +459,10 @@ class MessagesViewModel
          * selection mode.
          */
         private fun selectFromList(invert: Boolean) {
-            val spec = feedFilter.spec.value
             selectAllJob?.cancel()
             selectAllJob =
                 viewModelScope.launch {
-                    val rows = catching { messages.feedIds(spec) }
+                    val rows = catching { listedRows() }
                     if (rows == null) {
                         events.send(MessagesEvent.Snack(MessagesMessage.FAILED))
                         return@launch
@@ -414,7 +470,8 @@ class MessagesViewModel
                     val ids = rows.map { it.id }
                     val next = if (invert) invertedSelection(ids, state.value.selection) else ids.toCollection(LinkedHashSet())
                     selectedFacts.replace(rows, next)
-                    state.update { it.copy(selection = next) }
+                    // An empty result ends the selection mode.
+                    state.update { it.copy(selection = next, selectionMode = it.selectionMode && next.isNotEmpty()) }
                 }
         }
 
@@ -433,7 +490,9 @@ class MessagesViewModel
          * empty, so Export preselects Everything instead of a disabled Filter scope.
          */
         fun exportFilter() {
-            val request = exportRequestFor(emptyList(), feedFilter.spec.value)
+            // The unfiltered list exports everything. Any other view exports the messages that the list shows, with
+            // the dates of a relative preset as they are today.
+            val request = exportRequestFor(emptyList(), shownSpec())
             ExportRequestStore.setSelection(request.selection)
             ExportRequestStore.setFilter(request.filter)
         }
@@ -526,21 +585,34 @@ class MessagesViewModel
         /**
          * Re-injection through the payload, the same call as Home and Detail (05). A released message
          * is marked released at once, so it leaves "Waiting for you" without waiting for the payload event. A release
-         * cannot be undone, so the snackbar has no Undo.
+         * cannot be undone, so the snackbar has no Undo. A release that did not work shows its cause and the next
+         * action, the same text as the detail screen.
          */
         private fun release(messageId: Long) {
-            val releaser = releasers.firstOrNull()
             viewModelScope.launch {
-                val outcome = if (releaser == null) null else catching { releaser.release(messageId) }
-                if (outcome is ReleaseOutcome.Released) catching { messages.setQuarantineState(messageId, quarantined = false) }
+                val attempt = attemptRelease(releasers, messageId) { refreshedProtection() }
                 events.send(
-                    when (outcome) {
-                        is ReleaseOutcome.Released -> MessagesEvent.Snack(MessagesMessage.RELEASED)
-                        is ReleaseOutcome.Failed -> MessagesEvent.ReleaseFailed(outcome.reason)
-                        null -> MessagesEvent.Snack(MessagesMessage.RELEASE_UNAVAILABLE)
+                    when (attempt) {
+                        ReleaseAttempt.Released -> {
+                            catching { messages.setQuarantineState(messageId, quarantined = false) }
+                            MessagesEvent.Snack(MessagesMessage.RELEASED)
+                        }
+
+                        is ReleaseAttempt.NotReleased -> {
+                            MessagesEvent.ReleaseFailed(attempt.text)
+                        }
                     },
                 )
             }
+        }
+
+        /**
+         * The protection report, read again after a failed release: it tells "module not active" from "this app process
+         * has no connection". A failed refresh keeps the previous report.
+         */
+        private suspend fun refreshedProtection(): ProtectionReport? {
+            catching { protection.refresh() }
+            return protection.report.value
         }
 
         /** Runs [block] and gives null when it fails. Cancellation is rethrown, so a cancelled job stops. */

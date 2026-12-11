@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared kit components (ui/components). -->
+    <string name="nj_kit_snackbar_dismiss">Dismiss</string>
+    <string name="nj_kit_loading">Loading</string>
+    <string name="nj_kit_chart_empty">No data in this range.</string>
+    <!-- Legend item of a chart: %1$s = name of the part, %2$d = its number. -->
+    <string name="nj_kit_legend_item">%1$s: %2$d</string>
+    <!-- Shown in place of a value that was not measured. -->
+    <string name="nj_kit_no_value">–</string>
+    <!-- Screen reader text of a stat tile: %1$s = label, %2$s = value, %3$s = unit (can be empty). -->
+    <string name="nj_kit_metric_cd">%1$s: %2$s %3$s</string>
+    <!-- Screen reader text of a stat tile without a value: %1$s = label. -->
+    <string name="nj_kit_metric_missing_cd">%1$s: no value</string>
+</resources>

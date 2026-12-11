@@ -206,8 +206,8 @@ enum class TextKey(
     ),
     EXP_CL_WAP_UNREADABLE(
         "exp_cl_wap_unreadable",
-        "NightJar cannot read this push message, because its header is wrong: {anomaly}. Attackers can use damaged " +
-            "push messages to crash a phone. By default, NightJar blocks this type of message.",
+        "NightJar cannot read this push message, because its header is wrong: {anomaly}. The cause can be a " +
+            "transmission fault or a message made to stop the phone service.",
     ),
     EXP_CL_WAP_OTHER(
         "exp_cl_wap_other",
@@ -300,8 +300,8 @@ enum class TextKey(
     ),
     EXP_CL_MALFORMED_SMS(
         "exp_cl_malformed_sms",
-        "NightJar cannot read this message, because its format is wrong: {anomaly}. Damaged messages can crash the " +
-            "phone service. By default, NightJar blocks this type of message.",
+        "NightJar cannot read this message, because its format is wrong: {anomaly}. The cause can be a " +
+            "transmission fault or a message made to stop the phone service.",
     ),
     EXP_CL_SMART(
         "exp_cl_smart",
@@ -507,7 +507,7 @@ enum class TextKey(
 
     // ---------------------------------------------------------------- fate lines (FATE-TXT-*)
     FATE_TXT_SHOWN("fate_txt_shown", "Shown in {app}"),
-    FATE_TXT_APP("fate_txt_app", "Delivered to {app}"),
+    FATE_TXT_APP("fate_txt_app", "Sent to {app}"),
     FATE_TXT_NO_RECEIVER("fate_txt_no_receiver", "No app handles it, so Android did not keep it"),
     FATE_TXT_VVM("fate_txt_vvm", "Sent to the voicemail app"),
     FATE_TXT_CARRIER("fate_txt_carrier", "Sent to {app}"),
@@ -566,7 +566,11 @@ enum class TextKey(
 
     /** APPDATA-R21: the label of an event whose class wire name this app version does not know. */
     GENERIC_UNKNOWN_CLASS("generic_unknown_class", "Unknown message type"),
-    REASON_MALFORMED("reason_malformed", "This message has a damaged header. Attackers use damaged headers to crash phones."),
+    REASON_MALFORMED(
+        "reason_malformed",
+        "This message has a damaged header. The cause can be a transmission fault or a message made to stop the " +
+            "phone service.",
+    ),
     REASON_SETTINGS_PUSH("reason_settings_push", "This message tries to change your network settings."),
     REASON_LOCATION("reason_location", "This message asks your phone for its location."),
     REASON_DEVICE_MGMT("reason_device_mgmt", "This message asks your phone to contact a device management server."),
@@ -626,7 +630,10 @@ enum class TextKey(
     TITLE_LIST_CB_SIM("title_list_cb_sim", "Cell broadcast for SIM"),
 
     /** List descriptions that start with the detail the short title drops. */
-    REASON_LIST_MALFORMED("reason_list_malformed", "{anomaly}. A damaged header like this can crash a phone."),
+    REASON_LIST_MALFORMED(
+        "reason_list_malformed",
+        "{anomaly}. The cause can be a transmission fault or a message made to stop the phone service.",
+    ),
     REASON_LIST_BINARY("reason_list_binary", "Data with no port. Most phones do not receive this type."),
     REASON_LIST_TELEMATIC("reason_list_telematic", "{detail} service. Most phones do not receive this type."),
     REASON_LIST_FLASH_EMPTY("reason_list_flash_empty", "Empty. It shows on the screen, and Android does not save it."),
@@ -641,7 +648,7 @@ enum class TextKey(
     SEVERITY_INFO("severity_info", "Normal"),
     SEVERITY_NOTABLE("severity_notable", "Unusual"),
     SEVERITY_SUSPICIOUS("severity_suspicious", "Suspicious"),
-    SEVERITY_HIGH("severity_high", "High"),
+    SEVERITY_HIGH("severity_high", "Threat"),
 
     // ---------------------------------------------------------------- class families (grouping)
     FAMILY_SILENT("family_silent", "Silent SMS"),
@@ -720,24 +727,24 @@ enum class TextKey(
     // ---------------------------------------------------------------- notifications
     // The resources are in strings_notifications.xml. Title = the type name and what NightJar did
     // ("Settings push blocked"). Text = one sentence: what the message tried to do, or what the user can do.
-    NOTIF_PUBLIC_SUSPICIOUS("notif_public_suspicious", "NightJar found a suspicious message"),
+    NOTIF_PUBLIC_SUSPICIOUS("notif_public_suspicious", "NightJar · Suspicious"),
     NOTIF_PUBLIC_ACTIVITY("notif_public_activity", "NightJar activity"),
     NOTIF_CHANNEL_GROUP("notif_channel_group", "NightJar"),
     NOTIF_CHANNEL_SUSPICIOUS("notif_channel_suspicious", "Suspicious messages"),
     NOTIF_CHANNEL_SUSPICIOUS_DESC(
         "notif_channel_suspicious_desc",
-        "NightJar notifies you about suspicious hidden messages and detections.",
+        "Silent. No pop-up.",
     ),
     NOTIF_CHANNEL_HIDDEN("notif_channel_hidden", "Hidden messages"),
-    NOTIF_CHANNEL_HIDDEN_DESC("notif_channel_hidden_desc", "NightJar notifies you quietly about unusual hidden messages."),
+    NOTIF_CHANNEL_HIDDEN_DESC("notif_channel_hidden_desc", "Silent. Unusual hidden messages that you chose to see."),
     NOTIF_CHANNEL_FIREWALL("notif_channel_firewall", "Blocking activity"),
-    NOTIF_CHANNEL_FIREWALL_DESC("notif_channel_firewall_desc", "NightJar tells you when it cannot release a held message."),
+    NOTIF_CHANNEL_FIREWALL_DESC("notif_channel_firewall_desc", "Silent. A held message that NightJar cannot release."),
     NOTIF_CHANNEL_BROADCAST("notif_channel_broadcast", "Broadcast copies"),
-    NOTIF_CHANNEL_BROADCAST_DESC("notif_channel_broadcast_desc", "NightJar shows a copy of each cell broadcast that the phone receives."),
+    NOTIF_CHANNEL_BROADCAST_DESC("notif_channel_broadcast_desc", "Silent. A copy of each cell broadcast that the phone receives."),
     NOTIF_CHANNEL_STATUS("notif_channel_status", "Protection status"),
-    NOTIF_CHANNEL_STATUS_DESC("notif_channel_status_desc", "NightJar tells you when protection does not work."),
-    NOTIF_CHANNEL_DIGEST("notif_channel_digest", "Digest"),
-    NOTIF_CHANNEL_DIGEST_DESC("notif_channel_digest_desc", "NightJar shows a weekly summary."),
+    NOTIF_CHANNEL_STATUS_DESC("notif_channel_status_desc", "Silent. Protection is off or limited."),
+    NOTIF_CHANNEL_DIGEST("notif_channel_digest", "Weekly summary"),
+    NOTIF_CHANNEL_DIGEST_DESC("notif_channel_digest_desc", "Silent. The last 7 days in one notification."),
     NOTIF_FROM("notif_from", "From {who}"),
     NOTIF_TO("notif_to", "To {who}"),
     NOTIF_SOME_APP("notif_some_app", "An app"),
@@ -745,8 +752,8 @@ enum class TextKey(
     NOTIF_TITLE_HELD("notif_title_held", "{what} on hold"),
     NOTIF_TITLE_RECEIVED("notif_title_received", "{what} received"),
     NOTIF_TITLE_SENT("notif_title_sent", "{what} sent"),
-    NOTIF_HELD_ALLOW("notif_held_allow", "Allow it or block it."),
-    NOTIF_HELD_ALLOW_FROM("notif_held_allow_from", "From {who}. Allow it or block it."),
+    NOTIF_HELD_ALLOW("notif_held_allow", "Release it or block it."),
+    NOTIF_HELD_ALLOW_FROM("notif_held_allow_from", "From {who}. Release it or block it."),
     NOTIF_HELD_OPEN("notif_held_open", "Open it or block it."),
     NOTIF_HELD_OPEN_FROM("notif_held_open_from", "From {who}. Open it or block it."),
     NOTIF_WHAT_NORMAL("notif_what_normal", "Normal message"),
@@ -778,7 +785,7 @@ enum class TextKey(
     NOTIF_WHAT_INJECTED("notif_what_injected", "App-added message"),
     NOTIF_WHY_INJECTED("notif_why_injected", "An app added this message to your messages."),
     NOTIF_WHAT_DAMAGED("notif_what_damaged", "Malformed message"),
-    NOTIF_WHY_DAMAGED("notif_why_damaged", "Its damaged header can crash a phone."),
+    NOTIF_WHY_DAMAGED("notif_why_damaged", "Its header is damaged, possibly by a transmission fault."),
     NOTIF_WHAT_INCOMPLETE("notif_what_incomplete", "Incomplete message"),
     NOTIF_WHY_INCOMPLETE("notif_why_incomplete", "Some parts of it did not arrive."),
     NOTIF_WHAT_VOICEMAIL("notif_what_voicemail", "Voicemail message"),
@@ -810,7 +817,7 @@ enum class TextKey(
     NOTIF_STATUS_VERSION("notif_status_version", "Update the NightJar app"),
     NOTIF_STATUS_VERSION_TEXT("notif_status_version_text", "The module is newer than the app. Update the app to see all details."),
     NOTIF_ACTION_OPEN("notif_action_open", "Open"),
-    NOTIF_ACTION_ALLOW("notif_action_allow", "Allow"),
+    NOTIF_ACTION_ALLOW("notif_action_allow", "Release"),
     NOTIF_ACTION_BLOCK("notif_action_block", "Block"),
     NOTIF_BEFORE_UNLOCK("notif_before_unlock", "Unlock the phone to see the details."),
 
@@ -860,4 +867,45 @@ enum class TextKey(
     /** Status title and text when the user turned off the Blocking switch. */
     MSG_ST_BLOCK_OFF("msg_st_block_off", "Blocking off"),
     MSG_ST_BLOCK_OFF_SUB("msg_st_block_off_sub", "NightJar records messages but does not block or hold them."),
+
+    // ---------------------------------------------------------------- Policy and outcome sentences (appended only)
+
+    /** What the active preset does with the type of the message. {preset} = the preset name, for example "Balanced". */
+    EXP_POLICY_PRESET_ALLOW("exp_policy_preset_allow", "The {preset} preset allows this type of message."),
+    EXP_POLICY_PRESET_HOLD("exp_policy_preset_hold", "The {preset} preset holds this type of message."),
+    EXP_POLICY_PRESET_BLOCK("exp_policy_preset_block", "The {preset} preset blocks this type of message."),
+
+    /** The same, when the rules are the user's own and no preset has a name to show. */
+    EXP_POLICY_RULES_ALLOW("exp_policy_rules_allow", "Your rules allow this type of message."),
+    EXP_POLICY_RULES_HOLD("exp_policy_rules_hold", "Your rules hold this type of message."),
+    EXP_POLICY_RULES_BLOCK("exp_policy_rules_block", "Your rules block this type of message."),
+
+    /** What happened to this message. */
+    EXP_OUTCOME_SHOWN("exp_outcome_shown", "NightJar allowed this message."),
+    EXP_OUTCOME_ON_HOLD("exp_outcome_on_hold", "NightJar holds this message."),
+    EXP_OUTCOME_BLOCKED("exp_outcome_blocked", "NightJar blocked this message."),
+
+    /** Added when the outcome is not the action that the rules have now. */
+    EXP_POLICY_DIFFERS("exp_policy_differs", "A different rule or an earlier setting applied to this message."),
+
+    // ---------------------------------------------------------------- Notification layers (appended only)
+
+    /** Lock-screen title of a Threat: the verdict word only. */
+    NOTIF_PUBLIC_THREAT("notif_public_threat", "NightJar · Threat"),
+    NOTIF_CHANNEL_THREAT("notif_channel_threat", "Threats"),
+    NOTIF_CHANNEL_THREAT_DESC("notif_channel_threat_desc", "Sound and pop-up for a Threat."),
+
+    /** Title of a message notification: the verdict word, then the finding ("Threat · Settings push blocked"). */
+    NOTIF_TITLE_VERDICT("notif_title_verdict", "{verdict} · {finding}"),
+
+    /** Title of the silent summary of one notification group. {count} = the notifications in the group. */
+    NOTIF_SUMMARY_TITLE("notif_summary_title", "Messages: {count}"),
+
+    // ---------------------------------------------------------------- Release failures, part 2 (appended only)
+    // The resource is the one that the screens show for this cause (strings_messages_detail.xml).
+    RELEASE_SERVICE_RESTARTED(
+        "md_release_service_restarted",
+        "The phone service restarted. NightJar connects to it again in a moment. Then release this message again. " +
+            "The message stays on hold.",
+    ),
 }

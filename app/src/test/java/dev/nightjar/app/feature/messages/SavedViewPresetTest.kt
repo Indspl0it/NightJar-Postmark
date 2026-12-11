@@ -6,12 +6,13 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
- * A saved view stores absolute bounds and, since APPDATA-R49, the preset name. The preset is re-resolved when the
- * view is applied; a view without the name is recognised by its span.
+ * A saved view stores absolute bounds and the preset name. The preset is re-resolved when the view is applied; a view
+ * without the name is recognised by its span.
  */
 class SavedViewPresetTest {
     private val zone = ZoneOffset.UTC
@@ -54,7 +55,29 @@ class SavedViewPresetTest {
         val (resolved, preset) = resolveSavedRange(spec, applied, zone)
         assertEquals(DatePreset.LAST_7_DAYS, preset)
         assertEquals(resolvePreset(DatePreset.LAST_7_DAYS, applied, zone), resolved.fromWall to resolved.toWall)
-        assertNull(resolved.rangePreset)
+        // The name stays, so the list keeps the dates current while the filter is on.
+        assertEquals(DatePreset.LAST_7_DAYS.name, resolved.rangePreset)
+    }
+
+    @Test
+    fun `a view saved as this week or this month is applied to the current week and month`() {
+        val applied = LocalDate.parse("2026-12-01")
+        listOf(DatePreset.THIS_WEEK, DatePreset.THIS_MONTH).forEach { preset ->
+            val (from, to) = resolvePreset(preset, savedOn, zone, DayOfWeek.SUNDAY)
+            val saved = FilterSpec(fromWall = from, toWall = to, rangePreset = preset.name)
+            val (resolved, found) = resolveSavedRange(saved, applied, zone, DayOfWeek.SUNDAY)
+            assertEquals(preset, found)
+            assertEquals(resolvePreset(preset, applied, zone, DayOfWeek.SUNDAY), resolved.fromWall to resolved.toWall)
+            assertEquals(preset.name, resolved.rangePreset)
+        }
+    }
+
+    @Test
+    fun `a view without a name gets the name of the preset that its span is`() {
+        val (from, to) = resolvePreset(DatePreset.LAST_30_DAYS, savedOn, zone)
+        val (resolved, _) = resolveSavedRange(FilterSpec(fromWall = from, toWall = to), savedOn.plusDays(3), zone)
+        assertEquals(DatePreset.LAST_30_DAYS.name, resolved.rangePreset)
+        assertNull(resolveSavedRange(FilterSpec(), savedOn, zone).first.rangePreset)
     }
 
     @Test

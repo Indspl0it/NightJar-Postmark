@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window background behind the first Compose frame. It must match the role "bg" of NjTokens (light #F2F3F7, dark #0A0E15), so no colour flash shows. -->
-    <color name="window_background">#F2F3F7</color>
-    <color name="window_background_dark">#0A0E15</color>
+    <!-- Window background behind the first Compose frame, and the splash screen background (always the dark one).
+         It must match the role "bg" of NjTokens (light #F9F9FF, dark #111318), so no colour flash shows.
+         NjPaletteContrastTest compares the two values with the tokens. -->
+    <color name="window_background">#F9F9FF</color>
+    <color name="window_background_dark">#111318</color>
 </resources>

@@ -29,6 +29,61 @@ fun interface DateFormatter {
 }
 
 /**
+ * What happened to an incoming message, in the one vocabulary every screen and notification uses:
+ * Shown, On hold, Blocked.
+ */
+enum class MessageOutcome {
+    SHOWN,
+    ON_HOLD,
+    BLOCKED,
+    ;
+
+    companion object {
+        /**
+         * The outcome of [event], or null when none of the three words is true: an outgoing message, a delivery
+         * report, a message that Android or the phone maker dropped, or a result that NightJar did not see.
+         */
+        fun of(event: EventFacts): MessageOutcome? =
+            when {
+                event.blockedByOutgoingGate -> BLOCKED
+                event.direction == Direction.OUT || event.classId == ClassId.STATUS -> null
+                else -> ofFate(event.fate)
+            }
+
+        private fun ofFate(fate: Fate): MessageOutcome? =
+            when (fate) {
+                Fate.QUARANTINED -> ON_HOLD
+
+                Fate.BLOCKED, Fate.BLOCKLIST -> BLOCKED
+
+                Fate.SHOWN, Fate.APP, Fate.VVM, Fate.CARRIER, Fate.MISSED_CALL, Fate.SYSTEM, Fate.SIM,
+                Fate.OEM_REDIRECTED, Fate.ACCEPTED, Fate.RELEASED,
+                -> SHOWN
+
+                else -> null
+            }
+    }
+}
+
+/** What a rule does with a message: Allow, Hold, Block. [outcome] is the result that the action gives. */
+enum class PolicyAction(
+    val outcome: MessageOutcome,
+) {
+    ALLOW(MessageOutcome.SHOWN),
+    HOLD(MessageOutcome.ON_HOLD),
+    BLOCK(MessageOutcome.BLOCKED),
+}
+
+/**
+ * What the active rules do with the type of a message now. [presetName] is the name of the active preset as the
+ * Protection screen shows it, or null when the rules are the user's own.
+ */
+data class ClassPolicy(
+    val action: PolicyAction,
+    val presetName: String?,
+)
+
+/**
  * Turns an event into the copy the user reads.
  *
  * Every sentence comes from [Strings]; this class only fills placeholders and decides which entry applies. Numbers are
@@ -133,6 +188,55 @@ class Explainer(
             }
         }
 
+    /**
+     * The policy paragraph of the detail explanation: what the rules do with this type now, then what happened to this
+     * message. Both sentences come from the facts, so the text cannot contradict the outcome badge. When the two differ
+     * (a rule for one sender, a preset changed after the message arrived, a block that the phone did not enforce) a
+     * third sentence says so.
+     *
+     * [outcome] null (an outgoing message, a delivery report, a result NightJar did not see) leaves the outcome
+     * sentence out. [policy] null leaves the policy sentence out. Empty when both are null.
+     */
+    fun policyText(
+        outcome: MessageOutcome?,
+        policy: ClassPolicy?,
+    ): String {
+        val sentences = mutableListOf<String>()
+        if (policy != null) {
+            val preset = policy.presetName?.takeIf { it.isNotBlank() }
+            val key =
+                when (policy.action) {
+                    PolicyAction.ALLOW -> if (preset != null) TextKey.EXP_POLICY_PRESET_ALLOW else TextKey.EXP_POLICY_RULES_ALLOW
+                    PolicyAction.HOLD -> if (preset != null) TextKey.EXP_POLICY_PRESET_HOLD else TextKey.EXP_POLICY_RULES_HOLD
+                    PolicyAction.BLOCK -> if (preset != null) TextKey.EXP_POLICY_PRESET_BLOCK else TextKey.EXP_POLICY_RULES_BLOCK
+                }
+            sentences += render(key, if (preset != null) mapOf("preset" to preset) else emptyMap())
+        }
+        if (outcome != null) {
+            sentences +=
+                render(
+                    when (outcome) {
+                        MessageOutcome.SHOWN -> TextKey.EXP_OUTCOME_SHOWN
+                        MessageOutcome.ON_HOLD -> TextKey.EXP_OUTCOME_ON_HOLD
+                        MessageOutcome.BLOCKED -> TextKey.EXP_OUTCOME_BLOCKED
+                    },
+                )
+            if (policy != null && policy.action.outcome != outcome) sentences += render(TextKey.EXP_POLICY_DIFFERS)
+        }
+        return sentences.joinToString(" ")
+    }
+
+    /** [explanation] with the policy paragraph of [policyText] for this event after it. */
+    fun explanation(
+        event: EventFacts,
+        detection: DetectionDraft?,
+        policy: ClassPolicy?,
+    ): String {
+        val text = explanation(event, detection)
+        val policyLine = policyText(MessageOutcome.of(event), policy)
+        return if (policyLine.isEmpty()) text else text + "\n\n" + policyLine
+    }
+
     /** First sentence of [explanation]: the BigText line of a notification. */
     fun explanationFirstSentence(
         event: EventFacts,
@@ -217,29 +321,6 @@ class Explainer(
         event: EventFacts,
     ): String = render(detection.summaryKey, detectionArgs(event, detection))
 
-    private fun titleKey(event: EventFacts): TextKey {
-        // A cell broadcast takes its category title from CbCategory.
-        CbCategory.titleKey(event.classId, event.subtype, event.cb?.messageId)?.let { return it }
-        ClassRegistry.subtype(event.classId, event.planSubtype)?.let { return it.titleKey }
-        return when {
-            // A push whose content type could not be read is a malformed message, not a "push (unknown)".
-            event.classId == ClassId.WAP_OTHER && event.wapContentTypeUnreadable() -> {
-                TextKey.TITLE_CL_WAP_UNREADABLE
-            }
-
-            else -> {
-                ClassRegistry.of(event.classId).titleKey
-            }
-        }
-    }
-
-    private fun explanationKey(event: EventFacts): TextKey {
-        CbCategory.explanationKey(event.classId, event.subtype, event.cb?.messageId)?.let { return it }
-        ClassRegistry.subtype(event.classId, event.planSubtype)?.let { return it.explanationKey }
-        if (titleKey(event) == TextKey.TITLE_CL_WAP_UNREADABLE) return TextKey.EXP_CL_WAP_UNREADABLE
-        return ClassRegistry.of(event.classId).explanationKey
-    }
-
     /**
      * The anomaly code that the title already names: the anomaly subtype, or for a malformed message without one (a
      * row from an older version) the first anomaly. Null when the title names no anomaly.
@@ -305,17 +386,6 @@ class Explainer(
             event.classId == ClassId.WAP_OTHER && event.wapContentTypeUnreadable() -> strings.get(TextKey.ANOMALY_WSP_CTYPE)
             else -> unknown
         }
-    }
-
-    /** CL-REPLACE subtypes TYPE1 to TYPE7 (TP-PID 0x41 to 0x47) give the replace type 1 to 7. */
-    private fun replaceType(
-        event: EventFacts,
-        unknown: String,
-    ): String {
-        val code = event.subtype
-        if (event.classId != ClassId.REPLACE || code == null) return unknown
-        val index = Subtype.known(ClassId.REPLACE).indexOf(code)
-        return if (index < 0) unknown else (index + 1).toString()
     }
 
     /**
@@ -425,6 +495,40 @@ class Explainer(
             return if (cut < 0) text else text.substring(0, cut + 1)
         }
     }
+}
+
+private fun titleKey(event: EventFacts): TextKey {
+    // A cell broadcast takes its category title from CbCategory.
+    CbCategory.titleKey(event.classId, event.subtype, event.cb?.messageId)?.let { return it }
+    ClassRegistry.subtype(event.classId, event.planSubtype)?.let { return it.titleKey }
+    return when {
+        // A push whose content type could not be read is a malformed message, not a "push (unknown)".
+        event.classId == ClassId.WAP_OTHER && event.wapContentTypeUnreadable() -> {
+            TextKey.TITLE_CL_WAP_UNREADABLE
+        }
+
+        else -> {
+            ClassRegistry.of(event.classId).titleKey
+        }
+    }
+}
+
+private fun explanationKey(event: EventFacts): TextKey {
+    CbCategory.explanationKey(event.classId, event.subtype, event.cb?.messageId)?.let { return it }
+    ClassRegistry.subtype(event.classId, event.planSubtype)?.let { return it.explanationKey }
+    if (titleKey(event) == TextKey.TITLE_CL_WAP_UNREADABLE) return TextKey.EXP_CL_WAP_UNREADABLE
+    return ClassRegistry.of(event.classId).explanationKey
+}
+
+/** CL-REPLACE subtypes TYPE1 to TYPE7 (TP-PID 0x41 to 0x47) give the replace type 1 to 7. */
+private fun replaceType(
+    event: EventFacts,
+    unknown: String,
+): String {
+    val code = event.subtype
+    if (event.classId != ClassId.REPLACE || code == null) return unknown
+    val index = Subtype.known(ClassId.REPLACE).indexOf(code)
+    return if (index < 0) unknown else (index + 1).toString()
 }
 
 // Facts read from the event alone. They are extension properties outside [Explainer], so the class keeps only the

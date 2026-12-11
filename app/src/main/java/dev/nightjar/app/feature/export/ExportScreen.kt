@@ -1,3 +1,6 @@
+// The file is named for the group of functions it holds; ExportSamples is only a helper type of that group.
+@file:Suppress("MatchingDeclarationName")
+
 package dev.nightjar.app.feature.export
 
 import android.content.ClipData
@@ -11,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +42,7 @@ import dev.nightjar.app.ui.components.NjCaption
 import dev.nightjar.app.ui.components.NjCard
 import dev.nightjar.app.ui.components.NjChoiceRow
 import dev.nightjar.app.ui.components.NjDialog
+import dev.nightjar.app.ui.components.NjErrorState
 import dev.nightjar.app.ui.components.NjGroup
 import dev.nightjar.app.ui.components.NjPrimaryButton
 import dev.nightjar.app.ui.components.NjRowDivider
@@ -82,36 +84,39 @@ fun ExportScreen(actions: NavActions) {
     }
     val startShare: () -> Unit = { viewModel.share() }
 
-    val failed = stringResource(R.string.export_failed)
-    val cancelled = stringResource(R.string.export_cancelled)
-    val open = stringResource(R.string.export_open)
+    // Opens or shares a saved export. No app for the type is not an error of the export, so it fails quietly.
+    val openSaved: (ExportOutcome.Done) -> Unit = { done ->
+        done.destination?.let { destination ->
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(destination.toUri(), done.mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                )
+            }
+        }
+    }
+    val shareSaved: (ExportOutcome.Done) -> Unit = { done ->
+        done.destination?.let { destination ->
+            val uri = destination.toUri()
+            val send =
+                Intent(Intent.ACTION_SEND)
+                    .setType(done.mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .apply { clipData = ClipData.newUri(context.contentResolver, "export", uri) }
+            runCatching {
+                context.startActivity(Intent.createChooser(send, resources.getString(R.string.export_share_title)))
+            }
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is ExportEvent.Done -> {
-                    val done =
-                        resources.getQuantityString(R.plurals.export_done, event.count, event.count)
-                    val result = snackbar.showSnackbar(done, open, duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) {
-                        event.destination?.let { destination ->
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW)
-                                        .setDataAndType(destination.toUri(), state.format.mime)
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                ExportEvent.Failed -> {
-                    snackbar.showSnackbar(failed)
-                }
-
-                ExportEvent.Cancelled -> {
-                    snackbar.showSnackbar(cancelled)
+                // The result card in the UI state shows these three; it stays after a rotation, a snackbar does not.
+                is ExportEvent.Done, ExportEvent.Failed, ExportEvent.Cancelled -> {
+                    Unit
                 }
 
                 is ExportEvent.ShareReady -> {
@@ -145,6 +150,9 @@ fun ExportScreen(actions: NavActions) {
         onExport = { if (state.options.includeText) pending = PendingExport.SAVE else startExport() },
         onShare = { if (state.options.includeText) pending = PendingExport.SHARE else startShare() },
         onCancel = viewModel::cancel,
+        onOpenSaved = openSaved,
+        onShareSaved = shareSaved,
+        onDismissOutcome = viewModel::dismissOutcome,
     )
 
     pending?.let { action ->
@@ -168,8 +176,9 @@ fun ExportScreen(actions: NavActions) {
 /** The side margin of a caption under a group: it lines up with the text in the rows. */
 private val CaptionModifier = Modifier.padding(start = NjSpacing.m + NjSpacing.xs, end = NjSpacing.m, top = NjSpacing.s)
 
+/** The stateless Export screen: every state comes in through [state]. Screenshot tests call it with [ExportSamples]. */
 @Composable
-private fun ExportContent(
+internal fun ExportContent(
     state: ExportUiState,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
@@ -181,6 +190,9 @@ private fun ExportContent(
     onExport: () -> Unit,
     onShare: () -> Unit,
     onCancel: () -> Unit,
+    onOpenSaved: (ExportOutcome.Done) -> Unit = {},
+    onShareSaved: (ExportOutcome.Done) -> Unit = {},
+    onDismissOutcome: () -> Unit = {},
 ) {
     ToolScreen(
         title = stringResource(R.string.screen_s11),
@@ -233,6 +245,10 @@ private fun ExportContent(
             NjGroup(Modifier.toolCard().njEnter(6)) {
                 NjSwitchRow(
                     title = stringResource(R.string.export_include_text),
+                    supporting =
+                        stringResource(
+                            if (state.options.includeText) R.string.export_note_text_on else R.string.export_note_text_off,
+                        ),
                     checked = state.options.includeText,
                     onCheckedChange = onIncludeText,
                     enabled = !state.busy,
@@ -240,7 +256,13 @@ private fun ExportContent(
                 NjRowDivider()
                 NjSwitchRow(
                     title = stringResource(R.string.export_mask_numbers),
-                    supporting = stringResource(R.string.export_mask_numbers_hint),
+                    supporting =
+                        if (state.options.maskNumbers) {
+                            stringResource(R.string.export_note_numbers_masked) + " " +
+                                stringResource(R.string.export_mask_numbers_hint)
+                        } else {
+                            stringResource(R.string.export_note_numbers_full)
+                        },
                     checked = state.options.maskNumbers,
                     onCheckedChange = onMaskNumbers,
                     enabled = !state.busy,
@@ -251,12 +273,27 @@ private fun ExportContent(
                     supporting =
                         if (state.format != ExportFormat.JSON || !state.options.showsRawPdu) {
                             stringResource(R.string.export_tree_unavailable)
+                        } else if (state.options.includeTree) {
+                            stringResource(R.string.export_note_tree_on)
                         } else {
                             null
                         },
                     checked = state.options.includeTree,
                     onCheckedChange = onIncludeTree,
                     enabled = !state.busy && state.format == ExportFormat.JSON && state.options.showsRawPdu,
+                )
+            }
+        }
+
+        state.outcome?.takeIf { !state.busy }?.let { outcome ->
+            item(key = "outcome") {
+                OutcomeCard(
+                    outcome = outcome,
+                    onOpenSaved = onOpenSaved,
+                    onShareSaved = onShareSaved,
+                    onRetry = if (outcome.viaShare) onShare else onExport,
+                    onDismiss = onDismissOutcome,
+                    modifier = Modifier.toolCard().padding(top = NjSpacing.s),
                 )
             }
         }
@@ -301,6 +338,18 @@ private fun ProgressCard(
 ) {
     val roles = NjTheme.roles
     NjCard(modifier) {
+        Text(
+            text =
+                stringResource(
+                    when (progress?.step ?: ExportStep.PREPARE) {
+                        ExportStep.PREPARE -> R.string.export_step_prepare
+                        ExportStep.WRITE -> R.string.export_step_write
+                        ExportStep.FINISH -> R.string.export_step_finish
+                    },
+                ),
+            style = MaterialTheme.typography.titleSmall,
+            color = roles.tx,
+        )
         LinearProgressIndicator(
             modifier = Modifier.fillMaxWidth(),
             progress = {
@@ -313,7 +362,7 @@ private fun ProgressCard(
             Text(
                 text =
                     stringResource(
-                        R.string.export_progress,
+                        R.string.export_progress_count,
                         progress?.done ?: 0,
                         progress?.total ?: 0,
                     ),
@@ -324,6 +373,116 @@ private fun ProgressCard(
             NjTextButton(text = stringResource(R.string.export_cancel), onClick = onCancel)
         }
     }
+}
+
+/** The result of the last run: done with next actions, or not completed with the reason and a retry. */
+@Composable
+private fun OutcomeCard(
+    outcome: ExportOutcome,
+    onOpenSaved: (ExportOutcome.Done) -> Unit,
+    onShareSaved: (ExportOutcome.Done) -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val roles = NjTheme.roles
+    val resources = LocalResources.current
+    when (outcome) {
+        is ExportOutcome.Done -> {
+            NjCard(modifier) {
+                Text(
+                    text = resources.getQuantityString(R.plurals.export_done, outcome.count, outcome.count),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = roles.tx,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            if (outcome.viaShare) R.string.export_done_body_shared else R.string.export_done_body_saved,
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = roles.tx,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    // A shared file is already with the target app; only a saved file has a place to open.
+                    if (!outcome.viaShare && outcome.destination != null) {
+                        NjTonalButton(
+                            text = stringResource(R.string.export_open_file),
+                            onClick = { onOpenSaved(outcome) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        NjTonalButton(
+                            text = stringResource(R.string.export_share_file),
+                            onClick = { onShareSaved(outcome) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    NjTextButton(text = stringResource(R.string.export_dismiss), onClick = onDismiss)
+                }
+            }
+        }
+
+        is ExportOutcome.Failed -> {
+            NjErrorState(
+                title = stringResource(R.string.export_failed_title),
+                body =
+                    stringResource(
+                        when (outcome.reason) {
+                            ExportFailure.NO_SPACE -> R.string.export_failed_no_space
+                            ExportFailure.NO_ACCESS -> R.string.export_failed_no_access
+                            ExportFailure.DESTINATION -> R.string.export_failed_destination
+                            ExportFailure.OTHER -> R.string.export_failed_other
+                        },
+                    ),
+                actionLabel = stringResource(R.string.export_retry),
+                onAction = onRetry,
+                modifier = modifier,
+            )
+        }
+
+        is ExportOutcome.Cancelled -> {
+            NjCard(modifier) {
+                Text(
+                    text = stringResource(R.string.export_cancelled_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = roles.tx,
+                )
+                Text(
+                    text = stringResource(R.string.export_cancelled_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = roles.tx,
+                )
+                NjTextButton(text = stringResource(R.string.export_dismiss), onClick = onDismiss)
+            }
+        }
+    }
+}
+
+/** Fixed fake states for screenshot tests: one per state of the screen. All values are synthetic. */
+internal object ExportSamples {
+    private val counts = ExportCounts(selection = 3, filter = 12, all = 240)
+    private const val SAVED = "content://dev.nightjar.sample/document/export.json"
+
+    val loading = ExportUiState(loading = true)
+    val ready = ExportUiState(loading = false, counts = counts, hasSelection = true, hasFilter = true)
+    val noSelectionNoFilter = ExportUiState(loading = false, counts = counts.copy(selection = 0, filter = 0))
+    val empty = ExportUiState(loading = false, counts = ExportCounts())
+    val textOn = ready.copy(options = ExportOptions(includeText = true, includeTree = true))
+    val numbersMasked = ready.copy(options = ExportOptions(maskNumbers = true))
+    val preparing = ready.copy(progress = ExportProgress(0, 240, ExportStep.PREPARE))
+    val writing = ready.copy(progress = ExportProgress(96, 240, ExportStep.WRITE))
+    val finishing = ready.copy(progress = ExportProgress(240, 240, ExportStep.FINISH))
+    val doneSaved = ready.copy(outcome = ExportOutcome.Done(240, SAVED, ExportFormat.JSON.mime, viaShare = false))
+    val doneShared = ready.copy(outcome = ExportOutcome.Done(240, null, ExportFormat.JSON.mime, viaShare = true))
+    val failedNoSpace = ready.copy(outcome = ExportOutcome.Failed(ExportFailure.NO_SPACE, viaShare = false))
+    val failedNoAccess = ready.copy(outcome = ExportOutcome.Failed(ExportFailure.NO_ACCESS, viaShare = false))
+    val failedDestination = ready.copy(outcome = ExportOutcome.Failed(ExportFailure.DESTINATION, viaShare = false))
+    val failedOther = ready.copy(outcome = ExportOutcome.Failed(ExportFailure.OTHER, viaShare = true))
+    val cancelled = ready.copy(outcome = ExportOutcome.Cancelled(viaShare = false))
 }
 
 @Composable

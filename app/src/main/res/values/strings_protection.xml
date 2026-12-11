@@ -129,7 +129,7 @@
     <string name="prot_desc_binary">A message that has data and no text.</string>
     <string name="prot_desc_compressed">A message that has compressed content.</string>
     <string name="prot_desc_multipart_incomplete">A long message. Some parts did not arrive.</string>
-    <string name="prot_desc_malformed_sms">Cut address or too short. It can crash a phone.</string>
+    <string name="prot_desc_malformed_sms">Cut address or too short. Some are made to stop the phone service.</string>
     <string name="prot_desc_smart">Data for the phone, for example a ringtone or a contact card.</string>
     <string name="prot_desc_loc_supl">Asks the phone for its location through a data port.</string>
     <string name="prot_desc_wap_co">A push message that deletes web pages from the browser cache.</string>
@@ -142,7 +142,7 @@
     <string name="prot_desc_cb_sim">A broadcast message for your SIM.</string>
     <string name="firewall_reason_not_enabled">You turned off blocking. NightJar records messages but does not block or hold them. Use the Blocking switch to turn it on again.</string>
     <string name="firewall_not_sent">NightJar saved the change. The phone service did not receive it. NightJar sends it again when the phone service connects.</string>
-    <string name="firewall_off_title">Turn off blocking?</string>
+    <string name="firewall_off_title">Turn off blocking</string>
     <string name="firewall_off_body">NightJar will record messages but will not block or hold them.</string>
     <string name="firewall_off_confirm">Turn off</string>
     <string name="firewall_off_cancel">Cancel</string>

@@ -13,23 +13,28 @@ internal enum class SettingsPage {
     OUTGOING,
     PRIVACY,
     APPEARANCE,
+    DEVICE_STATUS,
 }
 
-/** The groups of the Settings home, in screen order. Each group is one card of rows. */
+/**
+ * The groups of the Settings home, in screen order. Each group is one card of rows under a one-word caption.
+ */
 internal enum class SettingsGroup(
     @StringRes val title: Int,
 ) {
-    APPEARANCE(R.string.settings_group_appearance),
-    NOTIFICATIONS(R.string.settings_group_notifications),
-    PROTECTION(R.string.nj_set_group_protection),
-    DATA(R.string.nj_set_group_data),
-    DIAGNOSTICS(R.string.nj_set_group_diagnostics),
-    ABOUT(R.string.settings_group_about),
+    NOTIFICATIONS(R.string.v2set_group_alerts),
+    PROTECTION(R.string.v2set_group_protection),
+    DATA(R.string.v2set_group_data),
+    PRIVACY(R.string.v2set_group_privacy),
+    DEVICE(R.string.v2set_group_device),
+    APPEARANCE(R.string.v2set_group_display),
+    ABOUT(R.string.v2set_group_guide),
 }
 
 /**
  * Every settings row, in screen order. [page] is the screen the row shows on; a [SettingsPage.HOME] row with [opens]
- * opens that sub-screen. The search on the home looks at all rows, so a row on a sub-screen is found too. The row name
+ * opens that sub-screen. [supporting] is a sentence about the row: the home does not show it, the search looks in it
+ * and a screen reader says it. The search on the home looks at all rows, so a row on a sub-screen is found too. The row name
  * is its stable id: `SettingsCatalogTest` checks that each row of the old Settings screen is still here.
  */
 internal enum class SettingsRow(
@@ -140,9 +145,9 @@ internal enum class SettingsRow(
         opens = SettingsPage.OUTGOING,
     ),
     PRIVACY(
-        SettingsGroup.PROTECTION,
+        SettingsGroup.PRIVACY,
         SettingsPage.HOME,
-        R.string.settings_cat_privacy,
+        R.string.v2set_row_privacy,
         R.string.settings_cat_privacy_sub,
         opens = SettingsPage.PRIVACY,
     ),
@@ -158,35 +163,42 @@ internal enum class SettingsRow(
     OUTGOING_LOG_VISIBLE(SettingsGroup.PROTECTION, SettingsPage.OUTGOING, R.string.settings_outgoing_logvisible),
     TRUSTED_APPS(SettingsGroup.PROTECTION, SettingsPage.OUTGOING, R.string.settings_trusted_apps),
     SENDING_APPS(SettingsGroup.PROTECTION, SettingsPage.OUTGOING, R.string.settings_sending_apps),
-    APP_LOCK(SettingsGroup.PROTECTION, SettingsPage.PRIVACY, R.string.settings_privacy_applock),
-    LOCK_TIMEOUT(SettingsGroup.PROTECTION, SettingsPage.PRIVACY, R.string.settings_privacy_locktimeout),
-    MASK_NUMBERS(SettingsGroup.PROTECTION, SettingsPage.PRIVACY, R.string.settings_privacy_masknumbers),
-    HIDE_IN_NOTIFICATIONS(SettingsGroup.PROTECTION, SettingsPage.PRIVACY, R.string.settings_privacy_hideinnotifications),
-    BLOCK_SCREENSHOTS(SettingsGroup.PROTECTION, SettingsPage.PRIVACY, R.string.settings_privacy_blockscreenshots),
+    APP_LOCK(SettingsGroup.PRIVACY, SettingsPage.PRIVACY, R.string.settings_privacy_applock),
+    LOCK_TIMEOUT(SettingsGroup.PRIVACY, SettingsPage.PRIVACY, R.string.settings_privacy_locktimeout),
+    MASK_NUMBERS(SettingsGroup.PRIVACY, SettingsPage.PRIVACY, R.string.settings_privacy_masknumbers),
+    HIDE_IN_NOTIFICATIONS(SettingsGroup.PRIVACY, SettingsPage.PRIVACY, R.string.settings_privacy_hideinnotifications),
+    BLOCK_SCREENSHOTS(SettingsGroup.PRIVACY, SettingsPage.PRIVACY, R.string.settings_privacy_blockscreenshots),
 
-    // Data and storage
-    RETENTION(SettingsGroup.DATA, SettingsPage.HOME, R.string.settings_data_retentiondays),
+    // Data and export
+    RETENTION(SettingsGroup.DATA, SettingsPage.HOME, R.string.v2set_row_keep_history),
     EXPORT(SettingsGroup.DATA, SettingsPage.HOME, R.string.settings_export),
     DELETE_ALL(SettingsGroup.DATA, SettingsPage.HOME, R.string.settings_delete_all, R.string.settings_delete_all_sub),
-    REMOVE_MODULE(SettingsGroup.DATA, SettingsPage.HOME, R.string.settings_remove_module, R.string.settings_turn_off_sub),
 
-    // Diagnostics
-    SHARE_DIAGNOSTICS(SettingsGroup.DIAGNOSTICS, SettingsPage.HOME, R.string.health_diagnostics),
-    SAFE_MODE(SettingsGroup.DIAGNOSTICS, SettingsPage.HOME, R.string.settings_advanced_safemode, R.string.nj_set_row_safe_mode_sub),
+    // Device and module
+    DEVICE_STATUS(
+        SettingsGroup.DEVICE,
+        SettingsPage.HOME,
+        R.string.nj_pages_device_status_row,
+        R.string.nj_pages_device_status_sub,
+        opens = SettingsPage.DEVICE_STATUS,
+    ),
+    SHARE_DIAGNOSTICS(SettingsGroup.DEVICE, SettingsPage.HOME, R.string.health_diagnostics),
+    SAFE_MODE(SettingsGroup.PROTECTION, SettingsPage.HOME, R.string.settings_advanced_safemode, R.string.nj_set_row_safe_mode_sub),
     DEBUG_LOGGING(
-        SettingsGroup.DIAGNOSTICS,
+        SettingsGroup.DEVICE,
         SettingsPage.HOME,
         R.string.settings_advanced_debuglogging,
         R.string.settings_debug_window,
         researcherOnly = true,
     ),
-    VIEW_LOGS(SettingsGroup.DIAGNOSTICS, SettingsPage.HOME, R.string.settings_view_logs, researcherOnly = true),
-    AUDIT_HISTORY(SettingsGroup.DIAGNOSTICS, SettingsPage.HOME, R.string.settings_audit_history, researcherOnly = true),
-    RESTART_PHONE(SettingsGroup.DIAGNOSTICS, SettingsPage.HOME, R.string.settings_restart_phone, researcherOnly = true),
+    VIEW_LOGS(SettingsGroup.DEVICE, SettingsPage.HOME, R.string.v2set_row_logs, researcherOnly = true),
+    AUDIT_HISTORY(SettingsGroup.DATA, SettingsPage.HOME, R.string.settings_audit_history, researcherOnly = true),
+    RESTART_PHONE(SettingsGroup.DEVICE, SettingsPage.HOME, R.string.settings_restart_phone, researcherOnly = true),
+    REMOVE_MODULE(SettingsGroup.DEVICE, SettingsPage.HOME, R.string.settings_remove_module, R.string.settings_turn_off_sub),
 
     // About
-    VERSION(SettingsGroup.ABOUT, SettingsPage.HOME, R.string.settings_version),
-    BLIND_SPOTS(SettingsGroup.ABOUT, SettingsPage.HOME, R.string.settings_what_cant_see),
+    VERSION(SettingsGroup.ABOUT, SettingsPage.HOME, R.string.v2set_row_version),
+    BLIND_SPOTS(SettingsGroup.ABOUT, SettingsPage.HOME, R.string.v2set_row_blind_spots, R.string.settings_what_cant_see),
 }
 
 /**

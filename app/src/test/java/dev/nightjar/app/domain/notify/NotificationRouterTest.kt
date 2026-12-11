@@ -40,33 +40,35 @@ class NotificationRouterTest {
         detection: DetectionDraft? = null,
         at: Long = 1_000_000L,
         messageId: Long = 1L,
+        slot: Int = 0,
     ): NotificationInput {
         val event =
             TestEvents.inbound(classId, at = at, eventId = "e-$messageId").copy(
                 verdict = verdict,
                 fate = fate,
                 subId = 1,
-                slot = 0,
+                slot = slot,
             )
         return NotificationInput(event, messageId, severity, detection, muted, beforeFirstUnlock)
     }
 
     @Test
-    fun `suspicious messages go to the alert channel and alert`() {
+    fun `suspicious messages post silently on the suspicious channel`() {
         val plan = router().route(input())!!
         assertEquals(ChannelId.SUSPICIOUS, plan.channel)
-        assertTrue(plan.alerting)
+        assertEquals(AlertLayer.ALERT, plan.layer)
+        assertFalse(plan.alerting)
         assertTrue(plan.title.isNotBlank())
         assertTrue(plan.text.isNotBlank())
     }
 
     @Test
-    fun `high messages go to the alert channel like suspicious ones`() {
+    fun `only a threat goes to the high importance channel and alerts`() {
         val plan = router().route(input(severity = Severity.HIGH))!!
-        assertEquals(ChannelId.SUSPICIOUS, plan.channel)
+        assertEquals(ChannelId.THREAT, plan.channel)
         assertTrue(plan.alerting)
-        assertEquals(explainer.render(TextKey.NOTIF_PUBLIC_SUSPICIOUS), plan.publicTitle)
-        assertEquals(ChannelId.SUSPICIOUS, router().route(input(severity = Severity.HIGH, verdict = Verdict.NOTIFY))!!.channel)
+        assertEquals(explainer.render(TextKey.NOTIF_PUBLIC_THREAT), plan.publicTitle)
+        assertEquals(ChannelId.THREAT, router().route(input(severity = Severity.HIGH, verdict = Verdict.NOTIFY))!!.channel)
         assertNull(router(ClassifierSettings(notifySuspicious = false)).route(input(severity = Severity.HIGH)))
     }
 
@@ -85,9 +87,11 @@ class NotificationRouterTest {
                 3,
                 mergeKey = "burst-a",
             )
-        val first = NotificationRouter(ClassifierSettings(), explainer, limiter).route(input(detection = burst, messageId = 1))!!
+        val first =
+            NotificationRouter(ClassifierSettings(), explainer, limiter)
+                .route(input(severity = Severity.HIGH, detection = burst, messageId = 1))!!
         val next = NotificationRouter(ClassifierSettings(), explainer, limiter)
-        val second = next.route(input(detection = burst, at = 1_000_000L + 3_600_000L, messageId = 2))!!
+        val second = next.route(input(severity = Severity.HIGH, detection = burst, at = 1_000_000L + 3_600_000L, messageId = 2))!!
         assertTrue(first.alerting)
         assertFalse(second.alerting)
     }
@@ -100,10 +104,11 @@ class NotificationRouterTest {
     }
 
     @Test
-    fun `the NOTIFY verdict alerts even with the severity switch off`() {
+    fun `the NOTIFY verdict posts even with the severity switch off`() {
         val plan = router().route(input(severity = Severity.NOTABLE, verdict = Verdict.NOTIFY))!!
         assertEquals(ChannelId.HIDDEN, plan.channel)
-        assertTrue(plan.alerting)
+        assertEquals(AlertLayer.INFO, plan.layer)
+        assertFalse(plan.alerting, "the Info layer never makes a sound")
         val suspicious = router().route(input(severity = Severity.SUSPICIOUS, verdict = Verdict.NOTIFY))!!
         assertEquals(ChannelId.SUSPICIOUS, suspicious.channel)
     }
@@ -171,8 +176,8 @@ class NotificationRouterTest {
             )
         val second = first.copy(summaryArgs = mapOf("count" to "6", "minutes" to "10", "senders" to "2"), count = 6)
 
-        val planA = router.route(input(detection = first, at = 1_000_000L, messageId = 1))!!
-        val planB = router.route(input(detection = second, at = 1_060_000L, messageId = 2))!!
+        val planA = router.route(input(severity = Severity.HIGH, detection = first, at = 1_000_000L, messageId = 1))!!
+        val planB = router.route(input(severity = Severity.HIGH, detection = second, at = 1_060_000L, messageId = 2))!!
         assertEquals(planA.notificationId, planB.notificationId)
         assertTrue(planA.alerting)
         assertTrue(planB.onlyAlertOnce)
@@ -201,33 +206,147 @@ class NotificationRouterTest {
     }
 
     @Test
-    fun `at most one alert per class per rate limit window`() {
+    fun `at most one heads-up per SIM per rate limit window`() {
         val router = router(ClassifierSettings(notifyRateLimitMin = 5))
-        val first = router.route(input(at = 1_000_000L, messageId = 1))!!
-        val second = router.route(input(at = 1_000_000L + 60_000L, messageId = 2))!!
+        val first = router.route(input(severity = Severity.HIGH, at = 1_000_000L, messageId = 1))!!
+        // Another type on the same SIM is inside the same window.
+        val second = router.route(input(classId = ClassId.WAP_SUPL, severity = Severity.HIGH, at = 1_000_000L + 60_000L, messageId = 2))!!
         assertTrue(first.alerting)
+        assertEquals(ChannelId.THREAT, first.channel)
         assertFalse(second.alerting)
+        assertEquals(ChannelId.SUSPICIOUS, second.channel, "inside the window a Threat posts on the silent channel")
         assertNotEquals(first.notificationId, second.notificationId)
 
-        val later = router.route(input(at = 1_000_000L + 6 * 60_000L, messageId = 3))!!
+        val later = router.route(input(severity = Severity.HIGH, at = 1_000_000L + 6 * 60_000L, messageId = 3))!!
         assertTrue(later.alerting)
     }
 
     @Test
-    fun `a 15 minute limit keeps later alerts of a class silent`() {
+    fun `each SIM has its own heads-up window and the edge is inclusive`() {
         val router = router(ClassifierSettings(notifyRateLimitMin = 15))
-        assertTrue(router.route(input(at = 1_000_000L, messageId = 1))!!.alerting)
-        assertFalse(router.route(input(at = 1_000_000L + 14 * 60_000L, messageId = 2))!!.alerting)
-        // Another class has its own window.
-        assertTrue(router.route(input(classId = ClassId.WAP_SUPL, at = 1_000_000L + 60_000L, messageId = 3))!!.alerting)
-        assertTrue(router.route(input(at = 1_000_000L + 15 * 60_000L, messageId = 4))!!.alerting)
+        assertTrue(router.route(input(severity = Severity.HIGH, at = 1_000_000L, messageId = 1))!!.alerting)
+        assertFalse(router.route(input(severity = Severity.HIGH, at = 1_000_000L + 14 * 60_000L, messageId = 2))!!.alerting)
+        assertTrue(router.route(input(severity = Severity.HIGH, at = 1_000_000L + 60_000L, messageId = 3, slot = 1))!!.alerting)
+        assertTrue(router.route(input(severity = Severity.HIGH, at = 1_000_000L + 15 * 60_000L, messageId = 4))!!.alerting)
+    }
+
+    @Test
+    fun `silent posts do not spend the heads-up window`() {
+        val router = router(ClassifierSettings(notifyRateLimitMin = 15))
+        assertFalse(router.route(input(severity = Severity.SUSPICIOUS, at = 1_000_000L, messageId = 1))!!.alerting)
+        assertTrue(router.route(input(severity = Severity.HIGH, at = 1_000_000L + 1_000L, messageId = 2))!!.alerting)
+    }
+
+    @Test
+    fun `a clock that went back never keeps a threat silent`() {
+        val limiter = RateLimiter()
+        assertTrue(limiter.allowHeadsUp(0, 10_000_000L, 30))
+        assertTrue(limiter.allowHeadsUp(0, 1_000L, 30), "the wall clock jumped back: a new window starts")
+        assertFalse(limiter.allowHeadsUp(0, 2_000L, 30))
+        // Unknown slots share one window.
+        assertTrue(limiter.allowHeadsUp(-1, 1_000L, 30))
+        assertFalse(limiter.allowHeadsUp(-7, 2_000L, 30))
+    }
+
+    @Test
+    fun `exactly one channel has high importance and it is in the alert layer`() {
+        val high = ChannelId.entries.filter { it.importance == Importance.HIGH }
+        assertEquals(listOf(ChannelId.THREAT), high)
+        assertTrue(ChannelId.entries.none { it.importance == Importance.DEFAULT }, "every other channel is silent")
+        assertEquals(AlertLayer.ALERT, ChannelId.THREAT.layer)
+        assertEquals(AlertLayer.ALERT, ChannelId.SUSPICIOUS.layer)
+        assertEquals(AlertLayer.INFO, ChannelId.HIDDEN.layer)
+        for (channel in listOf(ChannelId.FIREWALL, ChannelId.BROADCAST, ChannelId.STATUS, ChannelId.DIGEST)) {
+            assertEquals(AlertLayer.RECORD, channel.layer, channel.name)
+        }
+        assertEquals(
+            ChannelId.entries.size,
+            ChannelId.entries
+                .map { it.channelId }
+                .toSet()
+                .size,
+        )
+        // The Threat channel keeps the id of the old high-importance channel, so the user's settings stay.
+        assertEquals("nc01_suspicious_v2", ChannelId.THREAT.channelId)
+    }
+
+    @Test
+    fun `severity ranks the channel and only the top rank alerts`() {
+        val all = ClassifierSettings(notifyNotable = true)
+        val plans =
+            listOf(Severity.HIGH, Severity.SUSPICIOUS, Severity.NOTABLE).associateWith { severity ->
+                router(all).route(input(severity = severity))!!
+            }
+        assertEquals(ChannelId.THREAT, plans.getValue(Severity.HIGH).channel)
+        assertEquals(ChannelId.SUSPICIOUS, plans.getValue(Severity.SUSPICIOUS).channel)
+        assertEquals(ChannelId.HIDDEN, plans.getValue(Severity.NOTABLE).channel)
+        assertEquals(listOf(true, false, false), plans.values.map { it.alerting })
+        assertTrue(plans.getValue(Severity.HIGH).title.startsWith("Threat · "), plans.getValue(Severity.HIGH).title)
+        assertTrue(plans.getValue(Severity.SUSPICIOUS).title.startsWith("Suspicious · "))
+        assertNull(router(all).route(input(severity = Severity.INFO)), "Info never notifies")
+    }
+
+    @Test
+    fun `the lock screen shows the app name and the verdict word only`() {
+        val allowed =
+            setOf(TextKey.NOTIF_PUBLIC_THREAT, TextKey.NOTIF_PUBLIC_SUSPICIOUS, TextKey.NOTIF_PUBLIC_ACTIVITY).map { explainer.render(it) }
+        val settings = ClassifierSettings(notifyNotable = true, notifyBroadcasts = true)
+        for (classId in ClassId.entries) {
+            for (severity in listOf(Severity.HIGH, Severity.SUSPICIOUS, Severity.NOTABLE)) {
+                for (fate in listOf(Fate.SYSTEM, Fate.QUARANTINED, Fate.BLOCKED)) {
+                    val plan = router(settings).route(input(classId = classId, severity = severity, fate = fate)) ?: continue
+                    assertTrue(plan.publicTitle in allowed, "$classId $severity: ${plan.publicTitle}")
+                    assertTrue(plan.publicText.isEmpty() || plan.publicText in allowed, "$classId: ${plan.publicText}")
+                    val sender =
+                        plan.bigText
+                            .orEmpty()
+                            .substringAfter("From ", "")
+                            .substringBefore('.')
+                    if (sender.isNotEmpty()) assertFalse(plan.publicTitle.contains(sender))
+                }
+            }
+        }
+        // Before the first unlock the visible content is the lock-screen content.
+        val locked = router().route(input(severity = Severity.HIGH, beforeFirstUnlock = true))!!
+        assertEquals("NightJar · Threat", locked.title)
+        assertNull(locked.bigText)
+    }
+
+    @Test
+    fun `one group per SIM and a silent summary per group`() {
+        val wap = router().route(input(classId = ClassId.WAP_CP, severity = Severity.HIGH))!!
+        val sim = router().route(input(classId = ClassId.SIM_DD, messageId = 2))!!
+        val other = router().route(input(classId = ClassId.WAP_CP, messageId = 3, slot = 1))!!
+        assertEquals(wap.groupKey, sim.groupKey, "the same SIM is one group")
+        assertNotEquals(wap.groupKey, other.groupKey)
+
+        val summary = GroupSummary.plan(explainer, wap, childCount = 3)!!
+        assertTrue(summary.isGroupSummary)
+        assertEquals(AlertKind.SUMMARY, summary.kind)
+        assertEquals(wap.groupKey, summary.groupKey)
+        assertEquals("Messages: 3", summary.title)
+        assertFalse(summary.alerting)
+        assertEquals(ChannelId.SUSPICIOUS, summary.channel, "a summary is never on the Threat channel")
+        assertTrue(summary.actions.isEmpty())
+        assertEquals(explainer.render(TextKey.NOTIF_PUBLIC_ACTIVITY), summary.publicTitle)
+        assertEquals("", summary.publicText)
+        assertEquals(NotificationIds.groupSummary(wap.groupKey!!), summary.notificationId)
+        assertEquals(summary.notificationId, GroupSummary.plan(explainer, sim, childCount = 4)!!.notificationId)
+        assertNotEquals(summary.notificationId, GroupSummary.plan(explainer, other, childCount = 1)!!.notificationId)
+        assertNotEquals(summary.notificationId, wap.notificationId)
+
+        // No summary of a summary, of a plan without a group, or of a notification that is not about a message.
+        assertNull(GroupSummary.plan(explainer, summary, childCount = 3))
+        assertNull(GroupSummary.plan(explainer, wap.copy(groupKey = null), childCount = 1))
+        assertNull(GroupSummary.plan(explainer, wap.copy(kind = AlertKind.PROTECTION_STATUS), childCount = 1))
+        assertNull(GroupSummary.plan(explainer, wap, childCount = 0))
     }
 
     @Test
     fun `the public version carries no sender or content`() {
         val plan = router().route(input())!!
         assertEquals(explainer.render(TextKey.NOTIF_PUBLIC_SUSPICIOUS), plan.publicTitle)
-        assertFalse(plan.publicText.contains("9876"))
+        assertEquals("", plan.publicText)
         assertFalse(plan.publicTitle.contains("Settings push"))
     }
 
@@ -275,7 +394,7 @@ class NotificationRouterTest {
     fun `a blocked settings push says what happened in plain words`() {
         // Expected: "Settings push blocked" / "It tried to change your network settings." / Open.
         val plan = router().route(input(classId = ClassId.WAP_CP, verdict = Verdict.BLOCK, fate = Fate.BLOCKED))!!
-        assertEquals("Settings push blocked", plan.title)
+        assertEquals("Suspicious · Settings push blocked", plan.title)
         assertEquals("It tried to change your network settings.", plan.text)
         assertTrue(plan.bigText!!.startsWith(plan.text), plan.bigText)
         assertFalse(plan.title.contains("APN"), plan.title)
@@ -287,9 +406,9 @@ class NotificationRouterTest {
         val masked = Explainer(MapStrings(), PackageLabels { "Example" }, DateFormatter { "5 Nov 2026" }, maskNumbers = { true })
         val router = NotificationRouter(ClassifierSettings(), masked, RateLimiter())
         val held = router.route(input(classId = ClassId.FLASH, verdict = Verdict.QUARANTINE, fate = Fate.QUARANTINED))!!
-        assertEquals("Flash SMS on hold", held.title)
+        assertEquals("Suspicious · Flash SMS on hold", held.title)
         assertTrue(held.text.startsWith("From "), held.text)
-        assertTrue(held.text.endsWith(". Allow it or block it."), held.text)
+        assertTrue(held.text.endsWith(". Release it or block it."), held.text)
         assertFalse(held.text.contains("9876"), "a masked sender only: ${held.text}")
         // The expanded text keeps what the message did, then the sender and the choice.
         assertEquals("Android showed it on your screen but did not save it.\n" + held.text, held.bigText)
@@ -299,8 +418,8 @@ class NotificationRouterTest {
     fun `a held message without a shown sender has the choice only`() {
         val hidden = router(ClassifierSettings(hideNumbersInNotifications = true))
         val held = hidden.route(input(classId = ClassId.WAP_MMS, verdict = Verdict.QUARANTINE, fate = Fate.QUARANTINED))!!
-        assertEquals("MMS notification on hold", held.title)
-        assertEquals("Allow it or block it.", held.text)
+        assertEquals("Suspicious · MMS notification on hold", held.title)
+        assertEquals("Release it or block it.", held.text)
 
         // A malformed SMS is never released. Its actions are Open and Block, and the text says so.
         val malformed = hidden.route(input(classId = ClassId.MALFORMED_SMS, fate = Fate.QUARANTINED))!!
@@ -311,7 +430,7 @@ class NotificationRouterTest {
     @Test
     fun `a seen message has its own title and text`() {
         val seen = router().route(input(classId = ClassId.SILENT))!!
-        assertEquals("Silent SMS received", seen.title)
+        assertEquals("Suspicious · Silent SMS received", seen.title)
         assertEquals("It reached your phone and showed you nothing.", seen.text)
     }
 
@@ -321,7 +440,7 @@ class NotificationRouterTest {
             router().route(
                 NotificationInput(TestEvents.outbound(ClassId.MO_DATA, callingPackage = "com.example.app"), 5, Severity.SUSPICIOUS),
             )!!
-        assertEquals("Data message sent", plan.title)
+        assertEquals("Suspicious · Data message sent", plan.title)
         assertEquals("Example sends this data message in the background.", plan.text)
         assertTrue(plan.bigText!!.contains("To "), plan.bigText)
 
@@ -374,13 +493,6 @@ class NotificationRouterTest {
         val plan = router().route(input())!!
         assertNull(plan.timeoutMs)
         assertEquals(AlertKind.MESSAGE, plan.kind)
-    }
-
-    @Test
-    fun `group keys separate class families`() {
-        val wap = router().route(input(classId = ClassId.WAP_CP))!!
-        val sim = router().route(input(classId = ClassId.SIM_DD, severity = Severity.SUSPICIOUS))!!
-        assertNotEquals(wap.groupKey, sim.groupKey)
     }
 
     @Test

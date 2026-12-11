@@ -1,8 +1,11 @@
 package dev.nightjar.app.feature.detail
 
+import dev.nightjar.app.core.ipc.toTpduDirection
 import dev.nightjar.app.data.model.Pdu
+import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Severity
 import dev.nightjar.decoder.Decoders
+import dev.nightjar.decoder.TpduDirection
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -58,6 +61,43 @@ class DetailLogicTest {
         assertEquals(Decoders.CELL_BROADCAST_UMTS, decoderKind("cb_umts"))
         assertEquals(Decoders.CELL_BROADCAST_UMTS, decoderKind("CB_UMTS"))
         assertEquals(Decoders.TPDU, decoderKind(null))
+    }
+
+    @Test
+    fun `an incoming message comes from the service centre and a sent message goes to it`() {
+        assertEquals(TpduDirection.SC_TO_MS, Direction.IN.toTpduDirection())
+        assertEquals(TpduDirection.MS_TO_SC, Direction.OUT.toTpduDirection())
+    }
+
+    @Test
+    fun `a pdu decodes with the direction of its message`() {
+        // A synthetic SMS-SUBMIT with no SMSC address in front, to a number in a reserved test range.
+        val bytes =
+            byteArrayOf(
+                0x01,
+                0x00,
+                0x0B,
+                0x91.toByte(),
+                0x51,
+                0x55,
+                0x10,
+                0x00,
+                0x00,
+                0xF0.toByte(),
+                0x00,
+                0x00,
+                0x02,
+                0xC8.toByte(),
+                0x32,
+            )
+        val pdu = Pdu(1, bytes, "3gpp")
+        assertEquals(Decoders.decodeBytes(Decoders.TPDU, bytes, TpduDirection.MS_TO_SC), decodePdu(pdu, Direction.OUT))
+        assertEquals(Decoders.decodeBytes(Decoders.TPDU, bytes, TpduDirection.SC_TO_MS), decodePdu(pdu, Direction.IN))
+        // Without a direction the decoder chooses the framing from the bytes, as before.
+        assertEquals(Decoders.decodeBytes(Decoders.TPDU, bytes), decodePdu(pdu))
+        // A cell broadcast page has no direction: the decoder ignores it.
+        val page = Pdu(1, byteArrayOf(0x12, 0x34, 0x11), "cb")
+        assertEquals(decodePdu(page), decodePdu(page, Direction.IN))
     }
 
     @Test

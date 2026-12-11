@@ -80,14 +80,14 @@ class NotificationCopyTest {
         assertEquals(TextKey.NOTIF_HELD_ALLOW, NotificationCopy.heldKey(releasable = true, withSender = false))
         assertEquals(TextKey.NOTIF_HELD_OPEN_FROM, NotificationCopy.heldKey(releasable = false, withSender = true))
         assertEquals(TextKey.NOTIF_HELD_OPEN, NotificationCopy.heldKey(releasable = false, withSender = false))
-        assertEquals("Allow it or block it.", strings.get(TextKey.NOTIF_HELD_ALLOW))
-        assertEquals("From {who}. Allow it or block it.", strings.get(TextKey.NOTIF_HELD_ALLOW_FROM))
+        assertEquals("Release it or block it.", strings.get(TextKey.NOTIF_HELD_ALLOW))
+        assertEquals("From {who}. Release it or block it.", strings.get(TextKey.NOTIF_HELD_ALLOW_FROM))
     }
 
     @Test
     fun `the action labels are the plain verbs of the plan`() {
         assertEquals("Open", strings.get(NotificationAction.OPEN.labelKey))
-        assertEquals("Allow", strings.get(NotificationAction.ALLOW.labelKey))
+        assertEquals("Release", strings.get(NotificationAction.ALLOW.labelKey))
         assertEquals("Block", strings.get(NotificationAction.BLOCK.labelKey))
         assertTrue(NotificationAction.OPEN.opensUi)
         assertFalse(NotificationAction.ALLOW.opensUi)

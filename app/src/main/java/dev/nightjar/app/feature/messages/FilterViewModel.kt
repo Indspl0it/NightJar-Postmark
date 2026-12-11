@@ -4,36 +4,55 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.nightjar.app.core.settings.SettingsStore
-import dev.nightjar.app.data.model.FeedChip
 import dev.nightjar.app.data.model.FilterSpec
 import dev.nightjar.app.data.model.SavedView
+import dev.nightjar.app.data.repository.Clock
+import dev.nightjar.app.data.repository.MessageRepository
 import dev.nightjar.app.data.repository.SavedViewRepository
 import dev.nightjar.contract.ClassId
 import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Severity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
-import java.time.ZonedDateTime
+import java.time.ZoneOffset
+import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.abs
-import kotlin.math.roundToLong
 
-/** Date presets of the filter sheet. */
-enum class DatePreset { ANY, TODAY, LAST_7_DAYS, LAST_30_DAYS }
+/** The two pages of the filter sheet: the filter groups, and the month of "Pick dates". */
+enum class FilterPage { FILTERS, DATES }
 
 data class FilterUiState(
     val draft: FilterSpec = FilterSpec.DEFAULT,
-    /** The selected date chip, or null for a range that no preset covers (a chart day, for example). */
-    val datePreset: DatePreset? = DatePreset.ANY,
+    /** Today, the time zone and the first day of the week, from the screen. A fixed state gives fixed values. */
+    val calendar: FeedCalendar = FeedCalendar(LocalDate.EPOCH, ZoneOffset.UTC, DayOfWeek.MONDAY),
+    /** The number of messages that [draft] shows: the number on the "Show" button. Null while it is not known. */
+    val matchCount: Int? = null,
+    val page: FilterPage = FilterPage.FILTERS,
+    /** The month that the date picker shows. */
+    val month: YearMonth = YearMonth.from(calendar.today),
+    /** The days picked in the date picker. They go into [draft] only with its confirm button. */
+    val pick: DayPick = DayPick(),
+    /** The days of [month] that have a message: the date picker marks them with a dot. */
+    val activeDays: Set<LocalDate> = emptySet(),
     val savedViews: List<SavedView> = emptyList(),
     val saveDialogOpen: Boolean = false,
     val saveName: String = "",
@@ -43,6 +62,12 @@ data class FilterUiState(
     val writeFailed: Boolean = false,
 ) {
     val activeCount: Int get() = activeFilterCount(draft)
+
+    /** The selected date chip, or null for a range that no preset covers (picked dates, a chart day). */
+    val datePreset: DatePreset? get() = sheetPreset(draft, calendar)
+
+    /** False for the month of today: the date picker shows no month after it. */
+    val canShowNextMonth: Boolean get() = month.isBefore(YearMonth.from(calendar.today))
 }
 
 sealed interface FilterEvent {
@@ -50,14 +75,15 @@ sealed interface FilterEvent {
 }
 
 sealed interface FilterAction {
-    /** The sheet opens: the draft starts again from the filter of the feed. */
-    data object Open : FilterAction
+    /** The sheet opens: the draft starts again from the filter of the feed. [calendar] is the day of the screen. */
+    data class Open(
+        val calendar: FeedCalendar,
+    ) : FilterAction
 
-    /** Removes the "Blocked" condition (`fates`) that Home sets. */
-    data object ClearFates : FilterAction
-
-    /** Removes the "Needs attention" condition (`attentionOnly`) that Home sets. */
-    data object ClearAttention : FilterAction
+    /** The day, the time zone or the locale of the screen changed while the sheet is open. */
+    data class SetCalendar(
+        val calendar: FeedCalendar,
+    ) : FilterAction
 
     data class ToggleClass(
         val classId: ClassId,
@@ -67,28 +93,60 @@ sealed interface FilterAction {
         val severity: Severity,
     ) : FilterAction
 
+    /** A tap on an outcome chip ("Shown", "On hold", "Blocked"): it selects the outcome or removes it. */
+    data class ToggleOutcome(
+        val outcome: RowFate,
+    ) : FilterAction
+
     data class SetDirection(
         val direction: Direction?,
     ) : FilterAction
 
     /**
-     * SIM chip of the filter sheet. [slot] is the card slot (0 or 1), not the subscription id: `subId` is assigned by
-     * the device and is commonly 1 and 2 or higher with an eSIM, so filtering on it named the wrong card. The slot is
-     * carried by [FeedChip.SIM1]/[FeedChip.SIM2], which the feed already maps onto `message.slot`.
+     * A tap on a SIM chip. [slot] is the card slot (0 or 1), not the subscription id: `subId` is assigned by the
+     * device and is commonly 1 and 2 or higher with an eSIM, so filtering on it named the wrong card. A tap on the
+     * selected slot removes the condition.
      */
-    data class SetSim(
-        val slot: Int?,
+    data class ToggleSim(
+        val slot: Int,
     ) : FilterAction
+
+    /** Removes the subscription condition that a saved view of an earlier version has. */
+    data object ClearSubscription : FilterAction
 
     data class SetDatePreset(
         val preset: DatePreset,
     ) : FilterAction
+
+    /** "Pick dates": shows the month page. */
+    data object OpenDates : FilterAction
+
+    /** "Cancel" of the month page: back to the filter groups, the dates of the draft stay. */
+    data object CloseDates : FilterAction
+
+    /** The arrows of the month page: [delta] is -1 for the month before and 1 for the month after. */
+    data class ShowMonth(
+        val delta: Int,
+    ) : FilterAction
+
+    /** A tap on a day of the month page. */
+    data class PickDay(
+        val day: LocalDate,
+    ) : FilterAction
+
+    /** The confirm button of the month page: the picked days become the dates of the draft. */
+    data object ConfirmDates : FilterAction
 
     data class SetUnreviewed(
         val enabled: Boolean,
     ) : FilterAction
 
     data class SetStarred(
+        val enabled: Boolean,
+    ) : FilterAction
+
+    /** "Needs attention": on hold or suspicious, and not reviewed. */
+    data class SetAttention(
         val enabled: Boolean,
     ) : FilterAction
 
@@ -113,8 +171,10 @@ sealed interface FilterAction {
         val enabled: Boolean,
     ) : FilterAction
 
+    /** "Clear": the draft loses every condition. The search text of the list stays. */
     data object Reset : FilterAction
 
+    /** "Show N": the draft becomes the filter of the list. */
     data object Apply : FilterAction
 
     data object OpenSaveDialog : FilterAction
@@ -139,9 +199,11 @@ sealed interface FilterAction {
 /**
  * Filter sheet (05).
  *
- * The draft is local until Apply, so closing the sheet leaves the feed untouched. Saved views store the same
- * [FilterSpec] JSON the repository persists, so a view created here can be reopened from Messages directly.
+ * The draft is local until "Show", so closing the sheet leaves the feed untouched. The "Show" button counts the
+ * messages of the draft while the user edits it. Saved views store the same [FilterSpec] JSON the repository persists,
+ * so a view created here can be reopened from Messages directly.
  */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class FilterViewModel
     @Inject
@@ -149,8 +211,13 @@ class FilterViewModel
         private val feedFilter: FeedFilterController,
         private val savedViews: SavedViewRepository,
         private val settings: SettingsStore,
+        private val messages: MessageRepository,
+        clock: Clock,
     ) : ViewModel() {
-        private val state = MutableStateFlow(stateFor(feedFilter.spec.value))
+        private val state =
+            MutableStateFlow(
+                stateFor(feedFilter.spec.value, FeedCalendar.of(clock.now(), ZoneId.systemDefault(), Locale.getDefault())),
+            )
         val uiState: StateFlow<FilterUiState> = state.asStateFlow()
 
         /** One-shot events. A channel keeps an event sent while the sheet does not collect. */
@@ -161,131 +228,189 @@ class FilterViewModel
             viewModelScope.launch {
                 savedViews.observeAll().collect { views -> state.update { it.copy(savedViews = views) } }
             }
+            viewModelScope.launch {
+                // The count follows the draft and the database. The short wait drops the steps of fast taps and of
+                // typing. The old number stays on the button until the new one comes, so the label does not flash.
+                state
+                    .map { resolveLiveRange(it.draft, it.calendar) }
+                    .distinctUntilChanged()
+                    .debounce(COUNT_DEBOUNCE_MS)
+                    .flatMapLatest { spec -> messages.observeCount(spec).map<Int, Int?> { it }.catch { emit(null) } }
+                    .collect { count -> state.update { it.copy(matchCount = count) } }
+            }
+            viewModelScope.launch {
+                // The dots of the month page. The query runs only while the page shows.
+                state
+                    .map { current -> if (current.page == FilterPage.DATES) current.month to current.calendar.zone else null }
+                    .distinctUntilChanged()
+                    .flatMapLatest { shown ->
+                        if (shown == null) {
+                            flowOf(emptySet())
+                        } else {
+                            val (month, zone) = shown
+                            messages.observeActiveDays(month.atDay(1), month.atEndOfMonth(), zone).catch { emit(emptySet()) }
+                        }
+                    }.collect { days -> state.update { it.copy(activeDays = days) } }
+            }
         }
 
         fun onAction(action: FilterAction) {
-            // Two families: actions that edit the draft being assembled, and actions on the saved-view list. One
-            // `when` over both grew past the complexity limit and made it easy to add a draft edit in the wrong half.
-            if (onDraftAction(action)) return
+            // Three families: edits of the draft, the month page, and the saved-view list. One `when` over all of them
+            // grew past the complexity limit and made it easy to add an action in the wrong part.
+            if (onDraftAction(action) || onDateAction(action)) return
             onSavedViewAction(action)
         }
 
-        /** Draft edits. Returns false when [action] belongs to the saved-view family. */
-        private fun onDraftAction(action: FilterAction): Boolean =
+        /** Draft edits. Returns false when [action] belongs to another family. */
+        @Suppress("CyclomaticComplexMethod") // One line per action; a split would hide which actions exist.
+        private fun onDraftAction(action: FilterAction): Boolean {
             when (action) {
-                FilterAction.Open -> {
+                is FilterAction.Open -> {
                     // The ViewModel lives on the host back-stack entry, so it outlives one opening of the sheet.
-                    state.update { stateFor(feedFilter.spec.value).copy(savedViews = it.savedViews) }
-                    true
+                    state.update { old ->
+                        val next = stateFor(feedFilter.spec.value, action.calendar)
+                        // The count query runs again only for another draft, so the same draft keeps its count.
+                        val sameDraft = next.draft == resolveLiveRange(old.draft, old.calendar)
+                        next.copy(savedViews = old.savedViews, matchCount = old.matchCount.takeIf { sameDraft })
+                    }
                 }
 
-                FilterAction.ClearFates -> {
-                    updateDraft { it.copy(fates = emptySet()) }
-                    true
-                }
-
-                FilterAction.ClearAttention -> {
-                    updateDraft { it.copy(attentionOnly = false) }
-                    true
+                is FilterAction.SetCalendar -> {
+                    state.update { it.copy(calendar = action.calendar, draft = resolveLiveRange(it.draft, action.calendar)) }
                 }
 
                 is FilterAction.ToggleClass -> {
                     updateDraft { spec -> spec.copy(classIds = spec.classIds.toggle(action.classId)) }
-                    true
                 }
 
                 is FilterAction.ToggleSeverity -> {
                     updateDraft { spec -> spec.copy(severities = spec.severities.toggle(action.severity)) }
-                    true
+                }
+
+                is FilterAction.ToggleOutcome -> {
+                    updateDraft { spec -> toggleOutcome(spec, action.outcome) }
                 }
 
                 is FilterAction.SetDirection -> {
                     updateDraft { it.copy(direction = action.direction) }
-                    true
                 }
 
-                is FilterAction.SetSim -> {
-                    updateDraft { spec -> spec.copy(chip = chipFor(action.slot, spec.chip)) }
-                    true
+                is FilterAction.ToggleSim -> {
+                    updateDraft { spec -> spec.copy(slot = action.slot.takeIf { it != spec.slot }) }
                 }
 
-                is FilterAction.SetDatePreset -> {
-                    state.update { it.copy(datePreset = action.preset, draft = dateRange(action.preset, it.draft)) }
-                    true
+                FilterAction.ClearSubscription -> {
+                    updateDraft { it.copy(subId = null) }
                 }
 
                 is FilterAction.SetUnreviewed -> {
                     updateDraft { it.copy(unreviewedOnly = action.enabled) }
-                    true
                 }
 
                 is FilterAction.SetStarred -> {
                     updateDraft { it.copy(starredOnly = action.enabled) }
-                    true
+                }
+
+                is FilterAction.SetAttention -> {
+                    updateDraft { it.copy(attentionOnly = action.enabled) }
                 }
 
                 is FilterAction.SetPort -> {
                     updateDraft { it.copy(port = action.digits.filter(Char::isDigit).toIntOrNull()) }
-                    true
                 }
 
                 is FilterAction.SetOriginator -> {
                     updateDraft { it.copy(originatorQuery = action.query.ifBlank { null }) }
-                    true
                 }
 
                 is FilterAction.SetContentType -> {
                     updateDraft { it.copy(contentType = action.query.ifBlank { null }) }
-                    true
                 }
 
                 is FilterAction.SetPackage -> {
                     updateDraft { it.copy(packageQuery = action.query.ifBlank { null }) }
-                    true
                 }
 
                 is FilterAction.SetDeliveryReports -> {
                     updateDraft { it.copy(showDeliveryReports = action.enabled) }
-                    true
                 }
 
                 FilterAction.Reset -> {
-                    // "Delivery reports" is a saved setting, not a condition: Reset keeps its value.
-                    state.update {
-                        it.copy(
-                            draft = FilterSpec.DEFAULT.copy(showDeliveryReports = it.draft.showDeliveryReports),
-                            datePreset = DatePreset.ANY,
-                        )
-                    }
-                    true
+                    // "Delivery reports" is a saved setting, not a condition: Clear keeps its value.
+                    updateDraft { clearedFilters(it) }
                 }
 
                 FilterAction.Apply -> {
-                    val draft = state.value.draft
-                    feedFilter.apply(draft)
-                    launchWrite {
-                        // "Delivery reports" is a setting, so the next start shows the same list.
-                        settings.setShowDeliveryReports(draft.showDeliveryReports)
-                        events.send(FilterEvent.Applied)
-                    }
-                    true
+                    apply()
                 }
 
                 else -> {
-                    false
+                    return false
                 }
             }
+            return true
+        }
 
-        /** A SIM slot toggle: tapping the selected slot returns to ALL, slot 0 is SIM1 and any other slot is SIM2. */
-        private fun chipFor(
-            slot: Int?,
-            current: FeedChip,
-        ): FeedChip =
-            when (slot) {
-                null -> if (current == FeedChip.SIM1 || current == FeedChip.SIM2) FeedChip.ALL else current
-                0 -> FeedChip.SIM1
-                else -> FeedChip.SIM2
+        private fun apply() {
+            val draft = state.value.draft
+            feedFilter.apply(draft)
+            launchWrite {
+                // "Delivery reports" is a setting, so the next start shows the same list.
+                settings.setShowDeliveryReports(draft.showDeliveryReports)
+                events.send(FilterEvent.Applied)
             }
+        }
+
+        /** The date chips and the month page. Returns false when [action] belongs to another family. */
+        private fun onDateAction(action: FilterAction): Boolean {
+            when (action) {
+                is FilterAction.SetDatePreset -> {
+                    state.update { it.copy(draft = withPreset(it.draft, action.preset, it.calendar)) }
+                }
+
+                FilterAction.OpenDates -> {
+                    state.update { current ->
+                        // Fixed dates of the draft show as picked. A relative preset starts with nothing picked.
+                        val pick = if (presetOf(current.draft) == null) pickOf(current.draft, current.calendar.zone) else DayPick()
+                        val shown = pick.last?.takeIf { !it.isAfter(current.calendar.today) } ?: current.calendar.today
+                        current.copy(page = FilterPage.DATES, pick = pick, month = YearMonth.from(shown), activeDays = emptySet())
+                    }
+                }
+
+                FilterAction.CloseDates -> {
+                    state.update { it.copy(page = FilterPage.FILTERS) }
+                }
+
+                is FilterAction.ShowMonth -> {
+                    state.update { current ->
+                        val next = current.month.plusMonths(action.delta.toLong())
+                        // No month after the month of today: its days cannot have messages.
+                        if (next.isAfter(YearMonth.from(current.calendar.today))) current else current.copy(month = next)
+                    }
+                }
+
+                is FilterAction.PickDay -> {
+                    state.update { current ->
+                        if (action.day.isAfter(current.calendar.today)) current else current.copy(pick = pickDay(current.pick, action.day))
+                    }
+                }
+
+                FilterAction.ConfirmDates -> {
+                    state.update { current ->
+                        if (current.pick.isEmpty) {
+                            current
+                        } else {
+                            current.copy(page = FilterPage.FILTERS, draft = withPick(current.draft, current.pick, current.calendar.zone))
+                        }
+                    }
+                }
+
+                else -> {
+                    return false
+                }
+            }
+            return true
+        }
 
         /** Save/apply/delete of stored views. */
         private fun onSavedViewAction(action: FilterAction) {
@@ -305,8 +430,8 @@ class FilterViewModel
                 FilterAction.SaveView -> {
                     val name = state.value.saveName.trim()
                     if (name.isEmpty()) return
-                    // APPDATA-R49: the view keeps the name of a relative preset, so it is applied as "the last 7 days
-                    // from now" and not as the frozen bounds. A custom range stores no preset.
+                    // The view keeps the name of a relative preset, so it is applied as "this week from now" and not
+                    // as the frozen bounds. Picked dates store no preset.
                     val current = state.value
                     val draft = current.draft.copy(rangePreset = current.datePreset?.takeIf { it != DatePreset.ANY }?.name)
                     launchWrite {
@@ -323,10 +448,12 @@ class FilterViewModel
                         state.update { it.copy(savedViewUnreadable = true) }
                         return
                     }
-                    val now = ZonedDateTime.now(ZoneId.systemDefault())
-                    val (resolved, _) = resolveSavedRange(saved, now.toLocalDate(), now.zone)
-                    val preset = shownPreset(resolved.fromWall, resolved.toWall, now.toLocalDate(), now.zone)
-                    state.update { it.copy(draft = resolved, datePreset = preset, savedViewUnreadable = false) }
+                    state.update { current ->
+                        val calendar = current.calendar
+                        val (resolved, _) = resolveSavedRange(saved, calendar.today, calendar.zone, calendar.firstDayOfWeek)
+                        // A chip value of an earlier version becomes the field with the same effect.
+                        current.copy(draft = resolved.normalized(), savedViewUnreadable = false)
+                    }
                 }
 
                 is FilterAction.DeleteSavedView -> {
@@ -343,11 +470,11 @@ class FilterViewModel
             state.update { it.copy(draft = transform(it.draft)) }
         }
 
-        /** The sheet state for the feed filter [spec]: the date chip shows the preset that [spec] covers today. */
-        private fun stateFor(spec: FilterSpec): FilterUiState {
-            val now = ZonedDateTime.now(ZoneId.systemDefault())
-            return FilterUiState(draft = spec, datePreset = shownPreset(spec.fromWall, spec.toWall, now.toLocalDate(), now.zone))
-        }
+        /** The sheet state for the feed filter [spec] on the day of [calendar]. */
+        private fun stateFor(
+            spec: FilterSpec,
+            calendar: FeedCalendar,
+        ): FilterUiState = FilterUiState(draft = resolveLiveRange(spec.normalized(), calendar), calendar = calendar)
 
         /** Runs a settings or database write. A failure shows a fixed text in the sheet instead of crashing the app. */
         private fun launchWrite(block: suspend () -> Unit) {
@@ -363,99 +490,10 @@ class FilterViewModel
             }
         }
 
-        private fun dateRange(
-            preset: DatePreset,
-            spec: FilterSpec,
-        ): FilterSpec {
-            val zone = ZoneId.systemDefault()
-            val today = ZonedDateTime.now(zone).toLocalDate()
-            val (from, to) = resolvePreset(preset, today, zone)
-            return spec.copy(fromWall = from, toWall = to)
-        }
-
         private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
+
+        private companion object {
+            /** The wait before the count of a changed draft is asked from the database. */
+            const val COUNT_DEBOUNCE_MS = 120L
+        }
     }
-
-/**
- * Absolute bounds of a relative [preset] for [today] in [zone].
- *
- * Pure so the sheet and the saved-view round trip are testable off-device; [DatePreset.ANY] clears both bounds.
- */
-internal fun resolvePreset(
-    preset: DatePreset,
-    today: LocalDate,
-    zone: ZoneId,
-): Pair<Long?, Long?> {
-    fun start(day: LocalDate): Long = day.atStartOfDay(zone).toInstant().toEpochMilli()
-    return when (preset) {
-        DatePreset.ANY -> null to null
-        DatePreset.TODAY -> start(today) to start(today.plusDays(1))
-        DatePreset.LAST_7_DAYS -> start(today.minusDays(6)) to start(today.plusDays(1))
-        DatePreset.LAST_30_DAYS -> start(today.minusDays(29)) to start(today.plusDays(1))
-    }
-}
-
-/**
- * The date chip to show for the bounds [fromWall] and [toWall] on [today]: [DatePreset.ANY] without bounds, the preset
- * whose range on [today] is exactly these bounds, or null for any other range (no chip is selected).
- */
-internal fun shownPreset(
-    fromWall: Long?,
-    toWall: Long?,
-    today: LocalDate,
-    zone: ZoneId,
-): DatePreset? {
-    if (fromWall == null && toWall == null) return DatePreset.ANY
-    return DatePreset.entries.firstOrNull { it != DatePreset.ANY && resolvePreset(it, today, zone) == (fromWall to toWall) }
-}
-
-/**
- * The preset a saved view's absolute bounds came from, for a view saved before `rangePreset` existed.
- *
- * Such a view has only its bounds, so a relative preset is recognised by the whole-day span it covers: 1, 7 or 30
- * days. A daylight-saving transition inside the window shifts the span by an hour, hence [DST_SLOP]; anything further
- * from a whole number of days is a custom range and returns [DatePreset.ANY]. Rounding alone is not enough: a 28-hour
- * custom range rounds to one day and would silently become "Today" when the view is applied.
- */
-internal fun detectDatePreset(
-    fromWall: Long?,
-    toWall: Long?,
-): DatePreset {
-    if (fromWall == null || toWall == null) return DatePreset.ANY
-    val span = toWall - fromWall
-    if (span <= 0) return DatePreset.ANY
-    val days = (span / MILLIS_PER_DAY).roundToLong()
-    if (abs(span - (days * MILLIS_PER_DAY).toLong()) > DST_SLOP) return DatePreset.ANY
-    return when (days) {
-        1L -> DatePreset.TODAY
-        7L -> DatePreset.LAST_7_DAYS
-        30L -> DatePreset.LAST_30_DAYS
-        else -> DatePreset.ANY
-    }
-}
-
-/**
- * Re-resolves the relative dates of a saved view against [today].
- *
- * A view saved on 5 Nov as "Last 7 days" stores 30 Oct–5 Nov; applying it later must mean the last seven days from
- * now, not that frozen window. The stored preset name (`rangePreset`, APPDATA-R49) decides first; a view saved before
- * that field existed falls back to [detectDatePreset]. Bounds that match no preset are left alone. The returned spec has
- * no preset name: it is a saved-view field and narrows nothing.
- */
-internal fun resolveSavedRange(
-    spec: FilterSpec,
-    today: LocalDate,
-    zone: ZoneId,
-): Pair<FilterSpec, DatePreset> {
-    val stored = DatePreset.entries.firstOrNull { it.name == spec.rangePreset }
-    val preset = stored ?: detectDatePreset(spec.fromWall, spec.toWall)
-    val plain = spec.copy(rangePreset = null)
-    if (preset == DatePreset.ANY) return plain to DatePreset.ANY
-    val (from, to) = resolvePreset(preset, today, zone)
-    return plain.copy(fromWall = from, toWall = to) to preset
-}
-
-/** One hour of slack for a daylight-saving transition, well below the error a real custom range produces. */
-private const val DST_SLOP = 3_600_000L
-
-private const val MILLIS_PER_DAY = 86_400_000.0

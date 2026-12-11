@@ -15,25 +15,55 @@ import dev.nightjar.contract.Verdict
 enum class Importance { HIGH, DEFAULT, LOW, MIN }
 
 /**
- * The six channels.
+ * How serious a notification is. Only [ALERT] can make a sound, and only on the Threat channel.
  *
- * Android keeps the settings of a channel id, also after the app deletes the channel. A changed channel (importance,
- * sound) therefore needs a new id, and `NotificationChannels` deletes the channels of the group whose id is not in
- * this list. The `_v2` ids replace the test-build channels that had no sound. Change an id only for such
- * a reason: the user loses the settings of that channel.
+ * - [ALERT]: a Suspicious or Threat message. It always has its own notification.
+ * - [INFO]: an unusual message. It never notifies on its own; it counts in the weekly summary. It posts, silently,
+ *   only when the user asked for it (the "unusual messages" switch or a rule with the Notify action).
+ * - [RECORD]: plain changes and copies (a failed release, a broadcast copy, protection status, the weekly summary).
+ *   Always silent.
+ */
+enum class AlertLayer { ALERT, INFO, RECORD }
+
+/**
+ * The channels. Exactly one, [THREAT], has high importance; every other channel is silent.
+ *
+ * Android keeps the settings of a channel id, also after the app deletes the channel, and an app cannot change the
+ * importance of a channel that exists. A channel whose importance must change therefore gets a new id, and
+ * `NotificationChannels` deletes the channels of the group whose id is not in this list. A channel that only gets a
+ * new name or description keeps its id, so the user's settings stay.
+ *
+ * - [THREAT] keeps the id of the old high-importance channel: a user who silenced or changed it keeps that choice.
+ * - [SUSPICIOUS] is new: Suspicious messages moved from the high-importance channel to a silent one.
+ * - [HIDDEN] and [STATUS] have a new id: their importance went from default (sound) to low (silent).
+ * - [FIREWALL], [BROADCAST] and [DIGEST] did not change.
  */
 enum class ChannelId(
     val channelId: String,
     val importance: Importance,
+    val layer: AlertLayer,
     val titleKey: TextKey,
     val descriptionKey: TextKey,
 ) {
-    SUSPICIOUS("nc01_suspicious_v2", Importance.HIGH, TextKey.NOTIF_CHANNEL_SUSPICIOUS, TextKey.NOTIF_CHANNEL_SUSPICIOUS_DESC),
-    HIDDEN("nc02_hidden_v2", Importance.DEFAULT, TextKey.NOTIF_CHANNEL_HIDDEN, TextKey.NOTIF_CHANNEL_HIDDEN_DESC),
-    FIREWALL("nc03_firewall_v2", Importance.LOW, TextKey.NOTIF_CHANNEL_FIREWALL, TextKey.NOTIF_CHANNEL_FIREWALL_DESC),
-    BROADCAST("nc04_broadcast_v2", Importance.LOW, TextKey.NOTIF_CHANNEL_BROADCAST, TextKey.NOTIF_CHANNEL_BROADCAST_DESC),
-    STATUS("nc05_status_v2", Importance.DEFAULT, TextKey.NOTIF_CHANNEL_STATUS, TextKey.NOTIF_CHANNEL_STATUS_DESC),
-    DIGEST("nc06_digest_v2", Importance.MIN, TextKey.NOTIF_CHANNEL_DIGEST, TextKey.NOTIF_CHANNEL_DIGEST_DESC),
+    THREAT("nc01_suspicious_v2", Importance.HIGH, AlertLayer.ALERT, TextKey.NOTIF_CHANNEL_THREAT, TextKey.NOTIF_CHANNEL_THREAT_DESC),
+    SUSPICIOUS(
+        "nc07_suspicious_silent",
+        Importance.LOW,
+        AlertLayer.ALERT,
+        TextKey.NOTIF_CHANNEL_SUSPICIOUS,
+        TextKey.NOTIF_CHANNEL_SUSPICIOUS_DESC,
+    ),
+    HIDDEN("nc02_hidden_v3", Importance.LOW, AlertLayer.INFO, TextKey.NOTIF_CHANNEL_HIDDEN, TextKey.NOTIF_CHANNEL_HIDDEN_DESC),
+    FIREWALL("nc03_firewall_v2", Importance.LOW, AlertLayer.RECORD, TextKey.NOTIF_CHANNEL_FIREWALL, TextKey.NOTIF_CHANNEL_FIREWALL_DESC),
+    BROADCAST(
+        "nc04_broadcast_v2",
+        Importance.LOW,
+        AlertLayer.RECORD,
+        TextKey.NOTIF_CHANNEL_BROADCAST,
+        TextKey.NOTIF_CHANNEL_BROADCAST_DESC,
+    ),
+    STATUS("nc05_status_v3", Importance.LOW, AlertLayer.RECORD, TextKey.NOTIF_CHANNEL_STATUS, TextKey.NOTIF_CHANNEL_STATUS_DESC),
+    DIGEST("nc06_digest_v2", Importance.MIN, AlertLayer.RECORD, TextKey.NOTIF_CHANNEL_DIGEST, TextKey.NOTIF_CHANNEL_DIGEST_DESC),
     ;
 
     companion object {
@@ -45,8 +75,9 @@ enum class ChannelId(
 }
 
 /**
- * Notification actions. The actions fit the state: Blocked -> Open. On hold -> Allow, Block.
- * Notify -> Open. `OPEN` opens the app; `ALLOW` (release) and `BLOCK` (keep it out) do not.
+ * Notification actions. The actions fit the state: Blocked -> Open. On hold -> Release, Block.
+ * Notify -> Open. `OPEN` opens the app; `ALLOW` (label "Release": it releases the held message) and `BLOCK` (keep it
+ * out) do not.
  */
 enum class NotificationAction(
     val labelKey: TextKey,
@@ -58,16 +89,18 @@ enum class NotificationAction(
 }
 
 /**
- * What the notification is about; decides the id space and the renderer's style. NightJar posts no group summary:
- * Android makes its own summary for a large group and removes it with the last child.
+ * What the notification is about; decides the id space and the renderer's style. [SUMMARY] is the silent summary of
+ * one notification group ([GroupSummary]).
  */
-enum class AlertKind { MESSAGE, BURST, DIGEST, BROADCAST, PROTECTION_STATUS }
+enum class AlertKind { MESSAGE, BURST, DIGEST, BROADCAST, PROTECTION_STATUS, SUMMARY }
 
 /**
  * A rendered notification, ready for `NotificationCompat`. Strings are already resolved, so the same plan can be
  * asserted in a JVM test without Android.
  *
- * @param publicTitle/publicText always set; before the first unlock they are also the visible content
+ * @param publicTitle the lock-screen title: the app name and at most the verdict word. Never a sender, a type or
+ *   message text. Before the first unlock it is also the visible title.
+ * @param publicText the lock-screen text; empty for a message, so the lock screen shows the title only
  * @param alerting false means "post/update silently" (rate limit, burst continuation)
  * @param onlyAlertOnce true for burst updates
  * @param timeoutMs Android removes the notification after this time; null keeps it until the user removes it
@@ -92,7 +125,14 @@ data class AlertPlan(
     /** Row id of the message the alert is about, so a receiver action can look it up. Null for aggregate alerts. */
     val messageId: Long? = null,
     val timeoutMs: Long? = null,
-)
+    /** The time the notification shows: when the message arrived. Null shows the time of the post. */
+    val whenMs: Long? = null,
+    /** True for the summary of [groupKey]; a summary never alerts and has no actions. */
+    val isGroupSummary: Boolean = false,
+) {
+    /** The layer of the channel: only an [AlertLayer.ALERT] plan on the Threat channel can make a sound. */
+    val layer: AlertLayer get() = channel.layer
+}
 
 /** Input to routing for one message. */
 data class NotificationInput(
@@ -102,6 +142,12 @@ data class NotificationInput(
     val detection: DetectionDraft? = null,
     val muted: Boolean = false,
     val beforeFirstUnlock: Boolean = false,
+    /**
+     * The time the rate limiter measures the heads-up window with, in milliseconds. The app passes a monotonic time
+     * (time since boot), so a change of the wall clock cannot shorten or extend the window. The default is the wall
+     * time of the event, which is enough for a caller that has no monotonic clock (a JVM test).
+     */
+    val rateClockMs: Long = event.receivedAtWallMs,
 )
 
 /** Formats the "time" fragment of a notification line. */
@@ -124,6 +170,7 @@ object NotificationIds {
     private const val STATUS_BASE = 0x0F00_0000
     private const val LEGACY_FIREWALL_SUMMARY = 0x0E00_0001
     private const val DIGEST = 0x0E00_0002
+    private const val SUMMARY_SALT = 0x5355_4D4D_4152_59L
 
     fun message(messageId: Long): Int = mix(messageId)
 
@@ -133,6 +180,9 @@ object NotificationIds {
     ): Int = mix((detector + ':' + mergeKey).hashCode().toLong())
 
     val digest: Int get() = DIGEST
+
+    /** The summary of one group. The key is salted, so it does not share a hash input with a message or a detection. */
+    fun groupSummary(groupKey: String): Int = mix(("summary:" + groupKey).hashCode().toLong() xor SUMMARY_SALT)
 
     /** The id of the old per-message firewall summary (U7); the app removes a copy that an older version left. */
     val legacyFirewallSummary: Int get() = LEGACY_FIREWALL_SUMMARY
@@ -156,8 +206,11 @@ object NotificationIds {
  * is the lifetime the rate limits need: "one alert per burst" and "at most one alert per class per interval", not a
  * persisted policy. A router is built for each pass, so the state must not live in the router.
  *
- * The copy: the title is the type name and what NightJar did ("Settings
- * push blocked"), the text is one short sentence, and the actions fit the state ([AlertState]).
+ * The copy: the title is the verdict word and the finding ("Threat · Settings push blocked"), the text is one short
+ * sentence, and the actions fit the state ([AlertState]).
+ *
+ * Calm by construction: only a Threat (severity HIGH) alerts, at most once per SIM per `notify.rateLimitMin`; inside
+ * that window a Threat posts silently on the Suspicious channel. Suspicious and unusual messages always post silently.
  */
 class NotificationRouter(
     private val settings: ClassifierSettings,
@@ -170,7 +223,7 @@ class NotificationRouter(
         if (isTestTraffic(event) || input.muted) return null
         if (event.classId == ClassId.CB) return broadcastCopy(event, input.messageId)
 
-        val channel = channelFor(input.severity, event.verdict) ?: return null
+        val routed = channelFor(input.severity, event.verdict) ?: return null
         val burst = input.detection?.takeIf { it.merges }
         val notificationId =
             if (burst != null) {
@@ -180,12 +233,21 @@ class NotificationRouter(
             }
         val burstKey = burst?.let { it.detectorId.wire + ':' + it.mergeKey }
         val firstBurstAlert = burstKey == null || rateLimiter.firstAlertOfBurst(burstKey)
+        // The heads-up budget of the SIM is spent only by a notification that can alert: a Threat that is not a
+        // later update of a burst.
         val alerting =
-            firstBurstAlert &&
-                rateLimiter.allowAlert(event.classId, event.receivedAtWallMs, settings.notifyRateLimitMin)
+            routed == ChannelId.THREAT &&
+                firstBurstAlert &&
+                rateLimiter.allowHeadsUp(event.slot, input.rateClockMs, settings.notifyRateLimitMin)
+        val channel = if (routed == ChannelId.THREAT && !alerting) ChannelId.SUSPICIOUS else routed
 
         val state = NotificationCopy.state(event)
-        val title = burst?.let { explainer.detectionSummary(it, event) } ?: titleFor(event, state)
+        val finding = burst?.let { explainer.detectionSummary(it, event) } ?: titleFor(event, state)
+        val title =
+            explainer.render(
+                TextKey.NOTIF_TITLE_VERDICT,
+                mapOf("verdict" to explainer.severityLabel(input.severity), "finding" to finding),
+            )
         val text = textFor(event, state)
         val bigText = bigTextFor(event, state, text)
         val subText = explainer.sim(event).ifEmpty { null }
@@ -204,7 +266,8 @@ class NotificationRouter(
             text = visible.second,
             bigText = visible.third,
             publicTitle = publicTitle,
-            publicText = explainer.render(TextKey.NOTIF_PUBLIC_ACTIVITY),
+            // The lock screen shows the app name and the verdict word, nothing else.
+            publicText = "",
             groupKey = groupKey(event),
             alerting = alerting,
             onlyAlertOnce = burst != null,
@@ -212,6 +275,7 @@ class NotificationRouter(
             deepLink = DeepLinks.message(input.messageId),
             messageId = input.messageId,
             subText = subText,
+            whenMs = event.receivedAtWallMs,
         )
     }
 
@@ -273,6 +337,7 @@ class NotificationRouter(
             actions = listOf(NotificationAction.OPEN),
             deepLink = DeepLinks.message(messageId),
             messageId = messageId,
+            whenMs = event.receivedAtWallMs,
         )
     }
 
@@ -280,21 +345,27 @@ class NotificationRouter(
     private fun isTestTraffic(event: EventFacts): Boolean =
         event.flags.selfTest || event.flags.canaryClass != null || event.flags.runId != null
 
+    /**
+     * The channel of a message, or null when it does not notify.
+     *
+     * - Threat (severity HIGH) and Suspicious: the alert layer. They post unless the user turned the switch off; a rule
+     *   with the Notify action posts even then.
+     * - Unusual and normal messages: the Info layer. They never notify on their own. They post, silently, only when
+     *   the user asked: the "unusual messages" switch, or a rule with the Notify action.
+     */
     private fun channelFor(
         severity: Severity,
         verdict: Verdict,
-    ): ChannelId? =
-        when {
-            // The NOTIFY verdict always alerts, even for a class whose severity switch is off.
-            // HIGH is above SUSPICIOUS and uses the same channel and switch.
-            verdict == Verdict.NOTIFY -> if (severity >= Severity.SUSPICIOUS) ChannelId.SUSPICIOUS else ChannelId.HIDDEN
-
-            severity >= Severity.SUSPICIOUS -> if (settings.notifySuspicious) ChannelId.SUSPICIOUS else null
-
+    ): ChannelId? {
+        val asked = verdict == Verdict.NOTIFY
+        return when {
+            severity >= Severity.HIGH -> if (asked || settings.notifySuspicious) ChannelId.THREAT else null
+            severity == Severity.SUSPICIOUS -> if (asked || settings.notifySuspicious) ChannelId.SUSPICIOUS else null
+            asked -> ChannelId.HIDDEN
             severity == Severity.NOTABLE -> if (settings.notifyNotable) ChannelId.HIDDEN else null
-
             else -> null
         }
+    }
 
     /** "Settings push blocked", "MMS notification on hold", "Silent SMS received", "Data message sent". */
     private fun titleFor(
@@ -306,7 +377,7 @@ class NotificationRouter(
     }
 
     /**
-     * A held message tells who sent it and what the user can do ("From +1•••••142. Allow it or block it.").
+     * A held message tells who sent it and what the user can do ("From +1•••••142. Release it or block it.").
      * Every other state tells in one sentence what the message tried to do ("It tried to change your network
      * settings."). The title already says that NightJar blocked it.
      */
@@ -354,13 +425,18 @@ class NotificationRouter(
 
     private fun publicTitle(severity: Severity): String =
         explainer.render(
-            if (severity >= Severity.SUSPICIOUS) TextKey.NOTIF_PUBLIC_SUSPICIOUS else TextKey.NOTIF_PUBLIC_ACTIVITY,
+            when {
+                severity >= Severity.HIGH -> TextKey.NOTIF_PUBLIC_THREAT
+                severity == Severity.SUSPICIOUS -> TextKey.NOTIF_PUBLIC_SUSPICIOUS
+                else -> TextKey.NOTIF_PUBLIC_ACTIVITY
+            },
         )
 
-    private fun groupKey(event: EventFacts): String = GROUP_KEY + ':' + ClassRegistry.familyOf(event.classId).wire
+    /** One group per SIM, so a busy SIM folds into one summary. Messages with no known SIM share one group. */
+    private fun groupKey(event: EventFacts): String = groupKeyForSlot(event.slot)
 
     /**
-     * U8: Blocked -> Open. On hold -> Allow (only for a class that can be released) and Block. Every other
+     * U8: Blocked -> Open. On hold -> Release (only for a class that can be released) and Block. Every other
      * state -> Open. A blocked message never offers "Block similar". A tap on the notification always opens the message.
      */
     private fun actionsFor(
@@ -383,5 +459,51 @@ class NotificationRouter(
 
     companion object {
         const val GROUP_KEY = "nightjar.group"
+
+        /**
+         * The group of the message notifications of one SIM slot; any negative [slot] is the group of messages with no
+         * known SIM. A notification that replaces a message notification uses the same key, so it stays in its group.
+         */
+        fun groupKeyForSlot(slot: Int): String = GROUP_KEY + ":sim" + if (slot < 0) "-unknown" else slot.toString()
+    }
+}
+
+/**
+ * The silent summary of one notification group. Android needs a summary to fold the group into one row; without one,
+ * each message of a busy SIM is its own row. The summary never alerts, has no actions, and shows only a count.
+ */
+object GroupSummary {
+    /** Only notifications about messages count: a status notification that carries a group key is not a message. */
+    private val SUMMARISED = setOf(AlertKind.MESSAGE, AlertKind.BURST, AlertKind.BROADCAST)
+
+    /**
+     * The summary for the group of [child], or null when [child] has no group or is a summary itself.
+     * [childCount] is the number of notifications in the group, the new one included.
+     */
+    fun plan(
+        explainer: Explainer,
+        child: AlertPlan,
+        childCount: Int,
+    ): AlertPlan? {
+        val groupKey = child.groupKey ?: return null
+        if (child.isGroupSummary || childCount < 1 || child.kind !in SUMMARISED) return null
+        return AlertPlan(
+            kind = AlertKind.SUMMARY,
+            // Never the Threat channel: a summary must not make a sound.
+            channel = if (child.channel == ChannelId.THREAT) ChannelId.SUSPICIOUS else child.channel,
+            notificationId = NotificationIds.groupSummary(groupKey),
+            title = explainer.render(TextKey.NOTIF_SUMMARY_TITLE, mapOf("count" to childCount.toString())),
+            text = "",
+            bigText = null,
+            publicTitle = explainer.render(TextKey.NOTIF_PUBLIC_ACTIVITY),
+            publicText = "",
+            groupKey = groupKey,
+            alerting = false,
+            onlyAlertOnce = true,
+            actions = emptyList(),
+            deepLink = DeepLinks.ALL_MESSAGES,
+            subText = child.subText,
+            isGroupSummary = true,
+        )
     }
 }

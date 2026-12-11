@@ -190,8 +190,12 @@ class PhoneWatchdog
                 bigText = null,
                 publicTitle = publicText,
                 publicText = publicText,
-                groupKey = "nightjar.group",
-                alerting = true,
+                // No group on purpose, as for every status notification: a group folds the message rows of one SIM and
+                // has a summary only for messages. A status row must stay a row of its own.
+                groupKey = null,
+                // Protection status is a record: only a Threat makes a sound. The row stays in the shade until the
+                // phone process has its payload again (it is not removed by a tap), and Health shows the same fault.
+                alerting = false,
                 onlyAlertOnce = true,
                 actions = listOf(NotificationAction.OPEN),
                 deepLink = DeepLinks.HEALTH,
