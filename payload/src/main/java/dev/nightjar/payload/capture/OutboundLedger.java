@@ -12,6 +12,7 @@ import dev.nightjar.payload.config.Settings;
 import dev.nightjar.payload.env.Clock;
 import dev.nightjar.payload.env.Env;
 import dev.nightjar.payload.outbound.MoEvent;
+import dev.nightjar.payload.outbound.OutboundCallers;
 import dev.nightjar.payload.outbound.OutboundClassification;
 import dev.nightjar.payload.outbound.OutboundKind;
 import dev.nightjar.payload.outbound.OutboundRequest;
@@ -77,6 +78,7 @@ public final class OutboundLedger {
     private final Counters counters;
     private final Supplier<Settings> settings;
     private final String sessionId;
+    private final OutboundCallers callers;
     private final AtomicLong stkMarkNs = new AtomicLong(-1L);
 
     private final ArrayList<Pending> requests = new ArrayList<>(MAX_PENDING_REQUESTS);
@@ -110,11 +112,23 @@ public final class OutboundLedger {
      */
     public OutboundLedger(Clock clock, Env env, Counters counters, Supplier<Settings> settings,
             String sessionId) {
+        this(clock, env, counters, settings, sessionId, null);
+    }
+
+    /**
+     * @param settings the live {@code settings.json} snapshot (worker-side reads only)
+     * @param sessionId the session id written into every event
+     * @param callers names the sender of a request that carries no package (worker-side lookups only); null means
+     *     such a sender stays unknown unless the dispatcher tracker names it
+     */
+    public OutboundLedger(Clock clock, Env env, Counters counters, Supplier<Settings> settings,
+            String sessionId, OutboundCallers callers) {
         this.clock = clock;
         this.env = env == null ? new NoEnv() : env;
         this.counters = counters == null ? new Counters() : counters;
         this.settings = settings == null ? () -> Settings.DEFAULT : settings;
         this.sessionId = sessionId;
+        this.callers = callers == null ? OutboundCallers.NONE : callers;
     }
 
     // ------------------------------------------------------------------ hook thread (HK-22)
@@ -170,7 +184,9 @@ public final class OutboundLedger {
         OutboundRequest r = e.request;
         if (r == null) return;
         boolean stk = r.stk() || consumeStk(r.callingPackage(), tNs);
-        OutboundClassification.Result c = classify(r, stk);
+        // A request without a package is classified by the package of its uid. The request itself keeps no
+        // package, so it still links to the tracker of any package.
+        OutboundClassification.Result c = classify(r, stk, callers.callingPackage(r, null, tNs));
         Pending p = new Pending(r, stk, c.classId(), c.counterOnly(), c.body(), tNs);
         if (e.blocked) {
             // The gate skipped the send, so no dispatcher will ever see it.
@@ -194,7 +210,7 @@ public final class OutboundLedger {
         Pending linked = takeRequest(e.pkg, e.destAddr, tNs);
         Pending p;
         if (linked != null) {
-            p = linked;
+            p = reclassified(linked, e.pkg);
         } else {
             // Nothing in SmsController saw this send, so the phone itself issued it.
             OutboundRequest r = new OutboundRequest(
@@ -214,7 +230,7 @@ public final class OutboundLedger {
                     null,
                     null);
             boolean stk = consumeStk(r.callingPackage(), tNs);
-            OutboundClassification.Result c = classify(r, stk);
+            OutboundClassification.Result c = classify(r, stk, r.callingPackage());
             p = new Pending(r, stk, c.classId(), c.counterOnly(), c.body(), tNs);
         }
         if (p.counterOnly()) {
@@ -344,11 +360,26 @@ public final class OutboundLedger {
 
     // ------------------------------------------------------------------ classification helpers
 
-    private OutboundClassification.Result classify(OutboundRequest r, boolean stk) {
+    /** @param pkg the sender: the package of the request, or the resolved one when the request has none */
+    private OutboundClassification.Result classify(OutboundRequest r, boolean stk, String pkg) {
         Settings s = settings.get();
-        boolean defaultApp = env.isDefaultSmsApp(r.callingPackage());
+        boolean defaultApp = env.isDefaultSmsApp(pkg);
         return OutboundClassification.classify(r.kind(), stk, r.persist(), defaultApp,
                 s.outgoingLogVisible());
+    }
+
+    /**
+     * A linked request that named no package is classified again with the package of its tracker: the framework
+     * resolved that one itself, so it decides whether the default SMS app sent the message. A request that named a
+     * package, or a tracker without one, keeps the class of the request.
+     */
+    private Pending reclassified(Pending p, String trackerPackage) {
+        OutboundRequest r = p.request();
+        String named = r.callingPackage();
+        if (named != null && !named.isEmpty()) return p;
+        if (!OutboundCallers.isPackageName(trackerPackage)) return p;
+        OutboundClassification.Result c = classify(r, p.stk(), trackerPackage);
+        return new Pending(r, p.stk(), c.classId(), c.counterOnly(), c.body(), p.tNs());
     }
 
     /** The class a dispatch-only send would have, from the tracker's own flags. */
@@ -431,7 +462,8 @@ public final class OutboundLedger {
         e.subId = r.subId();
         e.slot = env.slot(e.subId);
         e.carrierName = env.carrierName(e.subId);
-        e.callingPackage = r.callingPackage();
+        // The caller's package, else the tracker's, else the package of the calling uid (worker: a binder call).
+        e.callingPackage = callers.callingPackage(r, dispatch == null ? null : dispatch.pkg, tNs);
         e.attributionTag = r.attributionTag();
         e.method = r.method();
         e.persistFlag = r.persist();

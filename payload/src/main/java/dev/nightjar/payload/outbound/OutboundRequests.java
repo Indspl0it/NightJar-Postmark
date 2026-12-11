@@ -108,6 +108,11 @@ public final class OutboundRequests {
     /**
      * Builds the request from the hook arguments. Reads only; nothing is written back.
      *
+     * <p>The calling package is null when the argument is null, is not a string, or is a string that cannot be a
+     * package name (a build that moved the parameters would put another value there). No other argument is tried:
+     * the worker finds the package from the tracker or from {@link OutboundRequest#uid()} through
+     * {@link OutboundCallers}. No package manager call is made here, because this runs in the hook body.
+     *
      * @param stk HK-22 marked this send as SIM-toolkit originated
      */
     public static OutboundRequest of(Map m, Param p, boolean stk) {
@@ -115,7 +120,7 @@ public final class OutboundRequests {
         return new OutboundRequest(
                 m.method(),
                 m.kind(),
-                string(p, m.pkg()),
+                packageName(p, m.pkg()),
                 string(p, m.attr()),
                 number(p, m.subId(), -1),
                 string(p, m.dest()),
@@ -137,6 +142,12 @@ public final class OutboundRequests {
     private static String string(Param p, int index) {
         Object v = object(p, index);
         return v instanceof String s && !s.isEmpty() ? s : null;
+    }
+
+    /** A string parameter that has the form of a package name, else null. */
+    private static String packageName(Param p, int index) {
+        String s = string(p, index);
+        return OutboundCallers.isPackageName(s) ? s : null;
     }
 
     private static int number(Param p, int index, int fallback) {

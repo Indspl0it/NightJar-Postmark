@@ -9,7 +9,8 @@ package dev.nightjar.payload.outbound;
  *
  * @param method {@code SmsController} method name, for the trace and the UI
  * @param kind which classification row applies
- * @param callingPackage the argument, or null when the framework resolves it itself
+ * @param callingPackage the argument, or null when the framework resolves it itself or the argument is not a
+ *  package name; the worker then finds it through {@link OutboundCallers}
  * @param attributionTag {@code callingAttributionTag}, often null
  * @param subId subscription id ({@code sendVisualVoicemailSmsForSubscriber} puts it second)
  * @param destAddr destination address as the caller typed it; null for VVM, the stored forms and raw PDUs
