@@ -185,12 +185,16 @@ public final class CrashJournal {
      * TP-DCS in the general data coding group without a message class and not compressed (0x00 to 0x0F, TS 23.038
      * §4). A PDU this check cannot read is not plain, so it is journaled.
      *
-     * <p>An IMS PDU is read in both framings, as {@code Correlator.parseFacts} does: the framework parses it with
-     * {@code SmsMessage.createFromPdu}, which reads an SMSC prefix, but some builds hand over the bare TPDU.
+     * <p>An IMS PDU can have either framing: the framework parses it with {@code SmsMessage.createFromPdu}, which
+     * reads an SMSC prefix, but some builds hand over the bare TPDU. The framing is chosen with the shared rule
+     * ({@link PduFacts#parseEitherFraming(byte[])}), as {@code Correlator.parseFacts} does, so the journal and the
+     * correlator read the same TPDU. When the rule gives no TPDU, the PDU is read with the SMSC prefix removed.
      */
     static boolean plainPersonToPerson(byte[] pdu, Transport transport) {
+        if (pdu == null) return false;
         if (transport != Transport.IMS) return plainTpdu(Hashes.stripSmsc(pdu));
-        return plainTpdu(pdu) || plainTpdu(Hashes.stripSmsc(pdu));
+        byte[] tpdu = PduFacts.parseEitherFraming(pdu).tpdu();
+        return plainTpdu(tpdu != null ? tpdu : Hashes.stripSmsc(pdu));
     }
 
     private static boolean plainTpdu(byte[] tpdu) {

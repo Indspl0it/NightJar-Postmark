@@ -1006,6 +1006,115 @@ class CorrelatorTest {
         assertFalse(Correlator.otherFramingWins(null));
     }
 
+    // Synthetic PDUs. SMSC address: 8 octets, international, 14 digits. Originator: alphanumeric "TESTER".
+    private static final String IMS_SMSC = "089121436587092143";
+    private static final String IMS_OA = "0BD0D4E2945A9402";
+    private static final String IMS_SCTS = "62217021436500";
+    /** SMS-DELIVER, GSM 7-bit, user data "hello". */
+    private static final String IMS_GSM7_TPDU = "04" + IMS_OA + "0000" + IMS_SCTS + "05E8329BFD06";
+    /** SMS-STATUS-REPORT, TP-MR 0xA9, 12-digit recipient, TP-ST 0x00 (delivered). */
+    private static final String IMS_REPORT_TPDU = "06A90C91214365870921" + IMS_SCTS + IMS_SCTS + "00";
+
+    /** SMS-DELIVER with a UDH, UCS-2, part {@code seq} of 3 with the 8-bit reference 0x2A. */
+    private static String imsUcs2Part(int seq) {
+        return "44" + IMS_OA + "0008" + IMS_SCTS + "0A05" + "00032A03" + "0" + seq + "00410042";
+    }
+
+    private static void assertClean(PduFacts f, String what) {
+        assertNotNull(f, what);
+        assertTrue(f.valid(), what + ": valid");
+        assertEquals(0, f.facts().anomalyMask(), what + ": no anomaly code");
+        assertNotEquals(ClassId.MALFORMED_SMS, ProvisionalClassifier.classify(f, false, false, null), what);
+    }
+
+    @Test
+    void anImsDeliverWithAnSmscPrefixIsReadAsTheFrameworkReadsIt() {
+        // The SMSC address in front must not be read as the TPDU (its type-of-address octet as an originator length).
+        PduFacts f = Correlator.parseFacts(hex(IMS_SMSC + IMS_GSM7_TPDU), Transport.IMS);
+        assertClean(f, "prefixed");
+        assertEquals("TESTER", f.originator());
+        assertNotNull(f.smsc());
+        assertFalse(f.statusReport());
+        assertEquals(-1, f.concatRef());
+        assertEquals(ClassId.NORMAL, ProvisionalClassifier.classify(f, false, false, null));
+    }
+
+    @Test
+    void anImsBareTpduIsStillRead() {
+        // Some builds hand over the TPDU without the SMSC address: the same facts, no SMSC.
+        PduFacts f = Correlator.parseFacts(hex(IMS_GSM7_TPDU), Transport.IMS);
+        assertClean(f, "bare");
+        assertEquals("TESTER", f.originator());
+        assertNull(f.smsc());
+        assertEquals(
+                Correlator.parseFacts(hex(IMS_SMSC + IMS_GSM7_TPDU), Transport.IMS).tpduKey(),
+                f.tpduKey(),
+                "both framings give the same TPDU");
+    }
+
+    @Test
+    void anImsUcs2ConcatenatedMessageKeepsItsPartsInBothFramings() {
+        for (String prefix : new String[] {IMS_SMSC, ""}) {
+            for (int seq = 1; seq <= 3; seq++) {
+                PduFacts f = Correlator.parseFacts(hex(prefix + imsUcs2Part(seq)), Transport.IMS);
+                String what = (prefix.isEmpty() ? "bare" : "prefixed") + " part " + seq;
+                assertClean(f, what);
+                assertEquals("TESTER", f.originator(), what);
+                assertEquals(0x2A, f.concatRef(), what);
+                assertEquals(3, f.concatTotal(), what);
+                assertEquals(seq, f.concatSeq(), what);
+            }
+        }
+    }
+
+    @Test
+    void anImsConcatenatedMessageWithAnSmscPrefixIsOneEvent() throws Exception {
+        for (int seq = 1; seq <= 3; seq++) {
+            byte[] pdu = hex(IMS_SMSC + imsUcs2Part(seq));
+            correlator.accept(Observation.raw(key(pdu), null, pdu, "3gpp", Transport.IMS, 0, -1, -1, -1, false,
+                    clock.elapsedNs(), clock.wallMs()));
+        }
+        List<OutboundEvent> out = correlator.drainOutbox();
+        if (out.isEmpty()) out = tick();
+        assertEquals(1, out.size(), "three parts, one event");
+        String json = out.get(0).json();
+        assertFalse(json.contains(ClassId.MALFORMED_SMS.wire()), "not malformed");
+        assertFalse(json.contains(AnomalyCode.ADDR_LEN.wire()), "no address anomaly");
+    }
+
+    @Test
+    void anImsStatusReportIsReadInBothFramings() {
+        for (String prefix : new String[] {"07912143658709F1", ""}) {
+            PduFacts f = Correlator.parseFacts(hex(prefix + IMS_REPORT_TPDU), Transport.IMS);
+            String what = prefix.isEmpty() ? "bare" : "prefixed";
+            assertNotNull(f, what);
+            assertTrue(f.statusReport(), what);
+            assertFalse(Anomalies.malformed(f.facts().anomalyMask()), what);
+            assertEquals(0xA9, f.facts().messageReference(), what);
+            assertEquals(0x00, f.facts().status(), what + ": TP-ST is delivered, not failed");
+        }
+    }
+
+    @Test
+    void aPduMalformedInBothFramingsKeepsItsHardAnomaly() {
+        // The framing choice must not hide a defect: a cut PDU stays malformed or unreadable in every framing.
+        byte[] cut = hex(IMS_SMSC + "04" + IMS_OA + "00");
+        PduFacts f = Correlator.parseFacts(cut, Transport.IMS);
+        assertNotNull(f);
+        assertTrue(!f.valid() || Anomalies.malformed(f.facts().anomalyMask()));
+        assertNull(Correlator.parseEitherFraming(null));
+        assertDoesNotThrow(() -> Correlator.parseEitherFraming(new byte[0]));
+        assertDoesNotThrow(() -> Correlator.parseEitherFraming(new byte[] {0x08}));
+    }
+
+    @Test
+    void aCsPduKeepsItsRadioFraming() {
+        PduFacts f = Correlator.parseFacts(hex(IMS_SMSC + IMS_GSM7_TPDU), Transport.CS);
+        assertClean(f, "cs");
+        assertEquals("TESTER", f.originator());
+        assertNotNull(f.smsc());
+    }
+
     @Test
     void theRoamingFactFollowsTheSubscription() throws Exception {
         // Roaming is read for the subscription of the event, not at creation for "any".

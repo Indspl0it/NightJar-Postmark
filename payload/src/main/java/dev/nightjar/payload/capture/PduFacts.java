@@ -152,9 +152,20 @@ public final class PduFacts {
 
     // ------------------------------------------------------------------ parsing
 
-    /** Parses a bare TPDU (no SMSC prefix), as delivered by IMS. */
+    /**
+     * Parses a bare TPDU (no SMSC prefix). An IMS arrival can have either framing: read it with
+     * {@link #parseEitherFraming(byte[])}.
+     */
     public static PduFacts parse(byte[] tpdu) {
         return new PduFacts(TpduParser.parse(tpdu));
+    }
+
+    /**
+     * Parses a PDU whose framing the source does not fix, with the shared rule of
+     * {@link TpduParser#parseEitherFraming(byte[])}. Never throws.
+     */
+    public static PduFacts parseEitherFraming(byte[] pdu) {
+        return new PduFacts(TpduParser.parseEitherFraming(pdu));
     }
 
     /**

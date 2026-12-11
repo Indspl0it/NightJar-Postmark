@@ -25,15 +25,24 @@ public final class FrameworkText implements TextSource {
     public CharSequence decode(byte[] pdu) {
         if (pdu == null || pdu.length == 0) return null;
         try {
-            byte[] radio = pdu;
-            if (!PduFacts.parseRadio(pdu).valid() && PduFacts.parse(pdu).valid()) {
-                radio = new byte[pdu.length + 1];
-                System.arraycopy(pdu, 0, radio, 1, pdu.length);
-            }
+            byte[] radio = withSmscPrefix(pdu);
             SmsMessage message = SmsMessage.createFromPdu(radio, FORMAT_3GPP);
             return message == null ? null : message.getMessageBody();
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * The PDU in the radio form. The framing is chosen with the shared rule
+     * ({@link PduFacts#parseEitherFraming(byte[])}); when that rule reads the whole array as the TPDU, an empty SMSC
+     * address ({@code 0x00}) is put in front. Pure, so a JVM test can call it.
+     */
+    static byte[] withSmscPrefix(byte[] pdu) {
+        byte[] tpdu = PduFacts.parseEitherFraming(pdu).facts().tpdu();
+        if (tpdu == null || tpdu.length != pdu.length) return pdu;
+        byte[] radio = new byte[pdu.length + 1];
+        System.arraycopy(pdu, 0, radio, 1, pdu.length);
+        return radio;
     }
 }

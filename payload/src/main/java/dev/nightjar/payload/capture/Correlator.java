@@ -13,6 +13,7 @@ import dev.nightjar.payload.store.OutboundEvent;
 import dev.nightjar.pduparse.Anomalies;
 import dev.nightjar.pduparse.CbCategories;
 import dev.nightjar.pduparse.ConcatTracker;
+import dev.nightjar.pduparse.TpduParser;
 import dev.nightjar.pduparse.WspParser;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -298,26 +299,50 @@ public final class Correlator {
     }
 
     /**
-     * Parses a raw PDU in the framing of its transport. The other framing is only worth a try when the first read
-     * failed and is not a status report (a status report has no UDL, so a failure past TP-ST must not be re-read).
-     * When both fail, the first read stays: its anomaly codes describe the PDU as it arrived.
+     * A read in the other framing is used only when it is a clean read: valid, no hard anomaly and, for a status
+     * report, consistent in every field (the shared rule of {@link TpduParser#cleanRead}).
      */
-    /** A read in the other framing is used only when it is valid and has no hard anomaly. */
     static boolean otherFramingWins(PduFacts other) {
-        return other != null && other.valid() && !Anomalies.malformed(other.facts().anomalyMask());
+        return other != null && TpduParser.cleanRead(other.facts());
     }
 
+    /**
+     * Parses a raw PDU in the framing of its transport. An IMS PDU can have either framing, so both are read. For
+     * the other transports the bare framing is only worth a try when the read with the SMSC prefix failed and is not
+     * a status report (a status report has no UDL, so a failure past TP-ST must not be re-read). When both fail, the
+     * first read stays: its anomaly codes describe the PDU as it arrived.
+     */
     static PduFacts parseFacts(byte[] pdu, Transport transport) {
         if (pdu == null) return null;
-        boolean ims = transport == Transport.IMS;
-        PduFacts f = ims ? PduFacts.parse(pdu) : PduFacts.parseRadio(pdu);
+        if (transport == Transport.IMS) return parseEitherFraming(pdu);
+        PduFacts f = PduFacts.parseRadio(pdu);
         if (!f.valid() && !f.statusReport()) {
-            PduFacts other = ims ? PduFacts.parseRadio(pdu) : PduFacts.parse(pdu);
+            PduFacts other = PduFacts.parse(pdu);
             // As TpduParser.parseRadio: the other framing wins only when it is clean, so a retry cannot hide a hard
             // anomaly of the first read.
             if (otherFramingWins(other)) return other;
         }
         return f;
+    }
+
+    /**
+     * Parses a PDU whose framing the source does not fix: an IMS arrival or a dispatch without a radio arrival.
+     * The framework reads an IMS 3GPP PDU with {@code SmsMessage.createFromPdu}, so the SMSC address is in front, but
+     * some builds hand over the bare TPDU. Both framings are read and the result is chosen by evidence, with the
+     * rule the app also uses ({@link TpduParser#parseEitherFraming(byte[])}):
+     * <ol>
+     *   <li>the read with the SMSC prefix, when it is a clean read;</li>
+     *   <li>else the bare read, when it is a clean read;</li>
+     *   <li>else, when neither is clean, the prefixed read if it is valid or the bare read is not, otherwise the bare
+     *       read. The anomaly codes of a PDU that is malformed in both framings are those of the framework's framing.</li>
+     * </ol>
+     * A bare read that is valid but has a hard anomaly never wins over a clean prefixed read: an SMSC address read
+     * as a TPDU gives a valid SMS-DELIVER with an originator length of 0x81 or more, which is a false malformed
+     * verdict for a correct message. Never throws.
+     */
+    static PduFacts parseEitherFraming(byte[] pdu) {
+        if (pdu == null) return null;
+        return PduFacts.parseEitherFraming(pdu);
     }
 
     /**
@@ -492,11 +517,7 @@ public final class Correlator {
         // A dispatch that has no radio RAW (an injected canary, a release, another app's injection) still carries the
         // message's TPDU: parse it so the class is the PDU's (flash, data port, silent, ...) and not a bare NORMAL.
         if (e.facts == null && o.pdu != null) {
-            PduFacts f = PduFacts.parse(o.pdu);
-            if (!f.valid() && !f.statusReport()) {
-                PduFacts radio = PduFacts.parseRadio(o.pdu);
-                if (otherFramingWins(radio)) f = radio;
-            }
+            PduFacts f = parseEitherFraming(o.pdu);
             e.facts = f;
             if (!e.hasPdu(o.pdu)) e.addPdu(o.pdu, o.tNs);
             if (e.originator == null) e.originator = f.originator();

@@ -155,13 +155,13 @@ public final class FirewallHooks {
         }
     }
 
-    /** Parses the radio PDU, falling back to the bare TPDU form (some builds hand over the stripped bytes). */
-    private static PduFacts facts(byte[] pdu) {
+    /**
+     * Parses a PDU that can have either framing (some builds hand over the stripped bytes) with the shared rule, so
+     * the hook reads the PDU as the correlator and the head filter do.
+     */
+    static PduFacts facts(byte[] pdu) {
         if (pdu == null) return null;
-        PduFacts radio = PduFacts.parseRadio(pdu);
-        if (radio.valid()) return radio;
-        PduFacts bare = PduFacts.parse(pdu);
-        return bare.valid() ? bare : radio;
+        return PduFacts.parseEitherFraming(pdu);
     }
 
     // ------------------------------------------------------------------ HK-23

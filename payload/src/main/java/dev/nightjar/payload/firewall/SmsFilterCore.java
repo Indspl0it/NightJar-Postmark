@@ -51,13 +51,11 @@ public final class SmsFilterCore {
 
     /**
      * Parses the message. The framework hands the head filter the PDU as it came from the radio, SMSC prefix included,
-     * but some builds pass the bare TPDU; the two forms are told apart by which one parses as a valid SMS-DELIVER.
+     * but some builds pass the bare TPDU, and the filter does not know the transport. The framing is chosen with the
+     * shared rule ({@link PduFacts#parseEitherFraming(byte[])}), so the verdict reads the PDU as the correlator does.
      */
     static PduFacts facts(byte[] raw) {
-        PduFacts radio = PduFacts.parseRadio(raw);
-        if (radio.valid()) return radio;
-        PduFacts bare = PduFacts.parse(raw);
-        return bare.valid() ? bare : radio;
+        return PduFacts.parseEitherFraming(raw);
     }
 
     /** One filter invocation (HK-08 signature, minus the framework objects). */
