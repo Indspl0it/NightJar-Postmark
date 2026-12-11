@@ -11,6 +11,8 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.nightjar.app.domain.ingest.IngestProcessor
+import dev.nightjar.app.feature.classify.MalformedRowRepair
+import kotlinx.coroutines.CancellationException
 
 /**
  * Finishes post-processing rows a crash interrupted.
@@ -30,8 +32,22 @@ class IngestSweepWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val processor: IngestProcessor,
+        private val repair: MalformedRowRepair,
     ) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result =
+        override suspend fun doWork(): Result {
+            // The one-time repair of stored rows runs first; the sweep below then finishes any row it left flagged.
+            // A failed repair must not stop the sweep; a cancelled worker stops both.
+            try {
+                repair.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // the repair keeps its position and runs again at the next start
+            }
+            return sweep()
+        }
+
+        private suspend fun sweep(): Result =
             runCatching { processor.resumePending() }
                 .map { processed -> Result.success(workDataOf(IngestSweep.KEY_PROCESSED to processed)) }
                 // Retrying cannot make a row classify; the next start tries again, and the flag keeps it visible.

@@ -154,7 +154,9 @@ object EventJson {
             )
         val selfTest = flags?.optBoolean("selfTest", false) ?: false
         // The event has no text field; the text comes from the PDUs. a shown normal SMS keeps no text.
-        val decoded = PduText.decode(pdus, format)
+        // The decoder gets the direction only when the event names one: a sent TPDU has no SMSC address in front.
+        // Without a direction in the event the decoder chooses the framing from the bytes.
+        val decoded = PduText.decode(pdus, format, Wire.parse(Direction::class.java, o.optText("direction"), null))
         val keepText = !(finalClass == ClassId.NORMAL && fate == Fate.SHOWN)
         val text = if (keepText) decoded.text else null
         return IncomingEvent(

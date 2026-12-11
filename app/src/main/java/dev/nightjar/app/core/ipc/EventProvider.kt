@@ -23,12 +23,17 @@ import dev.nightjar.app.domain.protection.ModuleSettingsFactory
 import dev.nightjar.app.work.IngestSweep
 import dev.nightjar.app.work.StagingDrain
 import dev.nightjar.contract.Ipc
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,6 +68,19 @@ class EventProvider : ContentProvider() {
 
     /** The unlock-only work is started once per process, from whichever entry point sees the unlock first. */
     private val unlockedWorkStarted = AtomicBoolean(false)
+
+    /** Work a handshake starts but does not wait for. It lives as long as the process, like the provider. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The call budget. A property so a test can make a call time out without waiting 15 seconds. */
+    internal var callTimeoutMs: Long = CALL_TIMEOUT_MS
+
+    /** How long a handshake reply waits for the rules and settings documents before it answers without them. */
+    internal var helloSnapshotWaitMs: Long = HELLO_SNAPSHOT_WAIT_MS
+
+    /** Test seams: the snapshot source (a database that is still opening) and the late push. Null in production. */
+    internal var snapshotSource: (suspend () -> HelloSnapshot)? = null
+    internal var snapshotPush: ((HelloSnapshot) -> Unit)? = null
 
     private val sessions: IpcSessionStore get() = entry().sessions()
 
@@ -110,8 +128,10 @@ class EventProvider : ContentProvider() {
                 runBlocking(Dispatchers.IO) {
                     // A cold SQLCipher open must not pin a binder thread of the phone process indefinitely; the
                     // payload retries on BUSY instead of blocking its own worker.
-                    withTimeout(CALL_TIMEOUT_MS) {
-                        ingestMutex.withLock { handle(method, extras ?: Bundle.EMPTY) }
+                    withTimeout(callTimeoutMs) {
+                        val bundle = extras ?: Bundle.EMPTY
+                        // The handshake touches no database, so it does not queue behind an ingest transaction.
+                        if (method == Ipc.Method.HELLO) hello(bundle) else ingestMutex.withLock { handle(method, bundle) }
                     }
                 }
             }.getOrElse { error ->
@@ -136,7 +156,6 @@ class EventProvider : ContentProvider() {
         // has to drain the staging database and finish the interrupted pipeline runs.
         if (unlocked()) startUnlockedWork()
         return when (method) {
-            Ipc.Method.HELLO -> hello(extras)
             Ipc.Method.EVENTS -> events(extras)
             Ipc.Method.COUNTERS -> counters(extras)
             Ipc.Method.HOOK_HEALTH -> hookHealth(extras)
@@ -190,17 +209,64 @@ class EventProvider : ContentProvider() {
                 ipcVersion = request.ipcVersion,
                 firewallEnabled = firewallEnabled,
             )
-        persistHookStatus(extras.getString(Ipc.Key.HOOK_HEALTH))
+        // Everything that opens the encrypted database, compiles the rules or reads the settings store runs on the
+        // provider's own scope. The reply waits for it only briefly: a warm process answers with the snapshot as
+        // before, a cold one answers at once and the snapshot follows over the control binder. The payload keeps
+        // its stored snapshot until then.
+        val hookHealthJson = extras.getString(Ipc.Key.HOOK_HEALTH)
+        val pending = background.async { helloSnapshot(hookHealthJson) }
+        try {
+            val snapshot = withTimeoutOrNull(helloSnapshotWaitMs) { pending.await() }
+            if (snapshot == null) {
+                background.launch {
+                    runCatching { pushSnapshot(session.sessionId, pending.await()) }
+                        .onFailure { log.w(TAG, "late snapshot not pushed", it) }
+                }
+            }
+            return IpcReply.Hello(
+                sessionId = session.sessionId,
+                rules = snapshot?.rules,
+                settings = snapshot?.settings,
+                firewallEnabled = firewallEnabled,
+            )
+        } catch (
+            @Suppress("TooGenericExceptionCaught") error: Throwable,
+        ) {
+            // A handshake that timed out, was cancelled or failed never reaches the payload. Its session must not stay
+            // behind: the payload does not know the id, and the app would show a link that does not exist.
+            sessions.abandon(session.sessionId)
+            pending.cancel()
+            throw error
+        }
+    }
+
+    /** The heavy part of a handshake: unlock-only work, the hook rows, then the two documents. Never on the reply path. */
+    private suspend fun helloSnapshot(hookHealthJson: String?): HelloSnapshot {
+        snapshotSource?.let { return it() }
+        if (!unlocked()) return HelloSnapshot(null, null)
+        startUnlockedWork()
         val rulesJson = rulesSnapshot()
         if (rulesJson != null && IpcRules.rulesTooLarge(rulesJson.toByteArray(Charsets.UTF_8).size)) {
             log.w(TAG, "rules snapshot exceeds ${Ipc.MAX_RULES_BYTES} bytes")
         }
-        return IpcReply.Hello(
-            sessionId = session.sessionId,
-            rules = rulesJson,
-            settings = settingsJson(),
-            firewallEnabled = firewallEnabled,
-        )
+        val snapshot = HelloSnapshot(rulesJson, settingsJson())
+        persistHookStatus(hookHealthJson)
+        return snapshot
+    }
+
+    /** Sends a snapshot that missed its reply, and only to the session that asked for it. */
+    private fun pushSnapshot(
+        sessionId: String,
+        snapshot: HelloSnapshot,
+    ) {
+        if (!sessions.matches(sessionId)) return
+        snapshotPush?.let {
+            it(snapshot)
+            return
+        }
+        val connection = entry().connection().get()
+        snapshot.rules?.let { connection.updateRules(it) }
+        snapshot.settings?.let { connection.updateSettings(it) }
     }
 
     /**
@@ -336,7 +402,12 @@ class EventProvider : ContentProvider() {
                     )
             }
             if (rows.isNotEmpty()) entry().hookStatus().get().replaceForBuild(fingerprint, rows)
-        }.onFailure { log.w(TAG, "hook status not stored", it) }
+        }.onFailure {
+            // The call timeout cancels this coroutine. That is not a storage failure: the caller answers BUSY and the
+            // payload sends the document again, so the cancellation goes up instead of into a warning.
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            log.w(TAG, "hook status not stored", it)
+        }
     }
 
     /** A health push updates the protection state immediately. */
@@ -368,6 +439,8 @@ class EventProvider : ContentProvider() {
             null
         } else {
             runCatching { entry().rules().get().serialize() }.getOrElse { error ->
+                // A cancelled call (the call timeout) must not answer `hello` without rules; see [persistHookStatus].
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 log.w(TAG, "rules snapshot failed", error)
                 null
             }
@@ -392,6 +465,7 @@ class EventProvider : ContentProvider() {
                         .current(),
                 )
             }.getOrElse { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 log.w(TAG, "settings snapshot failed", error)
                 null
             }
@@ -434,6 +508,9 @@ class EventProvider : ContentProvider() {
 
         /** Longer than a cold SQLCipher key derivation plus one batch, shorter than the payload's backoff. */
         const val CALL_TIMEOUT_MS = 15_000L
+
+        /** Enough for a warm process to serialize both documents; a cold database open is never waited for. */
+        const val HELLO_SNAPSHOT_WAIT_MS = 750L
 
         /** The payload retries these; the reply is a property of the app side, not a protocol error. */
         const val BUSY = IpcRules.BUSY
@@ -496,4 +573,13 @@ interface EventProviderEntryPoint {
 
     /** Credential-protected preferences: the user's firewall choice. */
     fun firewallChoice(): Lazy<FirewallChoiceStore>
+
+    /** The control binder path, for a snapshot that was not ready when the handshake answered. */
+    fun connection(): Lazy<PayloadConnection>
 }
+
+/** The two documents of a handshake. A null stays out of the reply, so the payload keeps what it has stored. */
+internal data class HelloSnapshot(
+    val rules: String?,
+    val settings: String?,
+)

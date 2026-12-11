@@ -8,10 +8,17 @@ sealed interface ControlResult<out T> {
         val value: T,
     ) : ControlResult<T>
 
-    /** No live session or no control binder: the payload is not running (NOT_ACTIVE / re-handshake pending). */
+    /**
+     * No live session or no control binder, and no control binder died a moment ago: the payload is not running, or
+     * this app process started again and the payload did not call it yet (NOT_ACTIVE / re-handshake pending).
+     */
     data object NoSession : ControlResult<Nothing>
 
-    /** The binder died between the handshake and this call. */
+    /**
+     * The control binder died after the handshake: the phone service stopped. It is the result of the call that finds
+     * the binder dead, and of each call after it until the next `hello`, for at most
+     * [IpcSessionStore.CONTROL_RESTART_WINDOW_MS].
+     */
     data object Dead : ControlResult<Nothing>
 
     /** The remote call threw, e.g. `TransactionTooLargeException` or a `SecurityException` from the payload. */

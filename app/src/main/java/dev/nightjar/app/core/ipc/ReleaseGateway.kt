@@ -7,6 +7,8 @@ import dev.nightjar.app.data.repository.MessageRepository
 import dev.nightjar.app.domain.ClassRegistry
 import dev.nightjar.app.feature.classify.QuarantineReleaser
 import dev.nightjar.app.feature.classify.ReleaseOutcome
+import dev.nightjar.app.feature.detail.RELEASE_NOT_ACTIVE
+import dev.nightjar.app.feature.detail.RELEASE_SERVICE_RESTARTED
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +21,9 @@ import javax.inject.Singleton
  * App side of quarantine release.
  *
  * Loads the stored PDUs, hands them to the payload through `IPayloadControl.release`, and maps the release result to
- * the copy of the release snackbars. Contributed with `@IntoSet` so the Release action finds a real releaser where the
+ * the copy of the release snackbars. The two results without a live connection stay apart: no connection in this app
+ * process is `RELEASE_NOT_ACTIVE`, a connection whose binder died is `RELEASE_SERVICE_RESTARTED`. Both are codes of
+ * the app, not of the control protocol. Contributed with `@IntoSet` so the Release action finds a real releaser where the
  * empty `@Multibinds` set used to be. Multipart messages are sent in part order, which is what `injectSmsPdu` expects.
  */
 @Singleton
@@ -37,32 +41,40 @@ class ReleaseGateway
             val format = detail.pdus.first().format
             val pdus = detail.pdus.sortedBy { it.partNo }.map { it.bytes }
             val result = withContext(Dispatchers.IO) { connection.release(detail.eventId, pdus, format, detail.subId) }
-            return when (result) {
-                is ControlResult.Ok -> {
-                    when (val released = result.value) {
-                        ReleaseResult.Released -> {
-                            audit.record(AuditAction.RELEASE, AuditActor.USER, target = detail.eventId)
-                            ReleaseOutcome.Released
-                        }
+            val outcome = releaseOutcomeOf(result)
+            if (outcome is ReleaseOutcome.Released) audit.record(AuditAction.RELEASE, AuditActor.USER, target = detail.eventId)
+            return outcome
+        }
+    }
 
-                        is ReleaseResult.Failed -> {
-                            ReleaseOutcome.Failed(released.reason)
-                        }
-                    }
-                }
-
-                ControlResult.NoSession -> {
-                    ReleaseOutcome.Failed("RELEASE_NOT_ACTIVE")
-                }
-
-                ControlResult.Dead -> {
-                    ReleaseOutcome.Failed("RELEASE_NOT_ACTIVE")
-                }
-
-                is ControlResult.Failed -> {
-                    ReleaseOutcome.Failed("RELEASE_GENERIC_FAILURE")
-                }
+/**
+ * The release outcome for the result of the control call. Pure, so the mapping has a unit test without a binder.
+ *
+ * The two results without a live connection stay apart, because the user needs a different next action:
+ * - [ControlResult.NoSession]: this app process has no control connection. The module is not active in this boot, or
+ *   the app process started again and the module did not call it yet. The screen tells the two apart.
+ * - [ControlResult.Dead]: the connection was there and its binder died, so the phone service stopped. It starts again
+ *   by itself. This is not "module not active".
+ */
+internal fun releaseOutcomeOf(result: ControlResult<ReleaseResult>): ReleaseOutcome =
+    when (result) {
+        is ControlResult.Ok -> {
+            when (val released = result.value) {
+                ReleaseResult.Released -> ReleaseOutcome.Released
+                is ReleaseResult.Failed -> ReleaseOutcome.Failed(released.reason)
             }
+        }
+
+        ControlResult.NoSession -> {
+            ReleaseOutcome.Failed(RELEASE_NOT_ACTIVE)
+        }
+
+        ControlResult.Dead -> {
+            ReleaseOutcome.Failed(RELEASE_SERVICE_RESTARTED)
+        }
+
+        is ControlResult.Failed -> {
+            ReleaseOutcome.Failed("RELEASE_GENERIC_FAILURE")
         }
     }
 

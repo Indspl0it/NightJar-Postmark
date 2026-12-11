@@ -3,6 +3,7 @@ package dev.nightjar.app.core.ipc
 import dev.nightjar.app.core.log.ALog
 import dev.nightjar.app.data.cb.CbIngest
 import dev.nightjar.app.data.db.StagedEventEntity
+import dev.nightjar.app.data.reconcile.ReconcileIngest
 import dev.nightjar.app.data.repository.IncomingEvent
 import dev.nightjar.app.data.repository.MessageStore
 import dev.nightjar.app.data.repository.UpsertResult
@@ -38,13 +39,17 @@ class EventIngest
         private val selfTestEvents: SelfTestEvents,
         private val processor: IngestProcessor,
         private val log: ALog,
+        // Corrects a "malformed SMS" class that the app's own read of the PDU does not confirm. The default has no
+        // stored rows to fold into; the injected one reads the message table.
+        private val reconcile: ReconcileIngest = ReconcileIngest(titles),
     ) {
         /** Parses a whole `events` batch from the payload. Malformed items are skipped, never thrown. */
         fun parse(batch: String): List<IncomingEvent> = EventJson.parseBatch(batch) { fields -> title(fields) }
 
         /** Fold + one transaction + post-processing. Every event of [parsed] is represented in the result. */
         suspend fun commit(parsed: List<IncomingEvent>): UpsertResult {
-            val result = store.upsertBatch(cbIngest.prepare(parsed) { eventId -> store.storedPdus(eventId) })
+            val reconciled = reconcile.prepare(parsed)
+            val result = store.upsertBatch(cbIngest.prepare(reconciled) { eventId -> store.storedPdus(eventId) })
             publishSelfTest(parsed)
             // The data is committed; post-processing failures stay in the `needsProcessing` queue.
             runCatching { processor.process(result.messageIds) }

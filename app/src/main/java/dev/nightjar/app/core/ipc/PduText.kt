@@ -1,8 +1,20 @@
 package dev.nightjar.app.core.ipc
 
+import dev.nightjar.contract.Direction
 import dev.nightjar.decoder.Decoders
 import dev.nightjar.decoder.Field
+import dev.nightjar.decoder.TpduDirection
 import java.time.OffsetDateTime
+
+/**
+ * The TPDU direction of a stored message: an incoming message came from the service centre, a sent message goes
+ * to it. The decoder needs it for a sent TPDU, which has no SMSC address in front.
+ */
+internal fun Direction.toTpduDirection(): TpduDirection =
+    when (this) {
+        Direction.IN -> TpduDirection.SC_TO_MS
+        Direction.OUT -> TpduDirection.MS_TO_SC
+    }
 
 /**
  * The message text and the modem time stamp, read from the event PDUs with the shared `:decoder`.
@@ -26,15 +38,20 @@ internal object PduText {
     /**
      * Decodes [pdus] of [format]. A multipart TPDU message is joined in UDH sequence order, and a part without a
      * sequence number keeps its place. A part that does not decode adds no text. Never throws.
+     *
+     * [direction] is the direction of the message when the caller knows it. A sent TPDU has no SMSC address, and
+     * the decoder reads its first octet correctly only with the direction. Null lets the decoder choose the framing
+     * from the bytes, as before.
      */
     fun decode(
         pdus: List<ByteArray>,
         format: String,
+        direction: Direction? = null,
     ): Decoded {
         if (pdus.isEmpty()) return NONE
         return runCatching {
             when {
-                format.equals(FORMAT_3GPP, ignoreCase = true) -> tpdu(pdus)
+                format.equals(FORMAT_3GPP, ignoreCase = true) -> tpdu(pdus, direction?.toTpduDirection())
 
                 format.equals(Decoders.CELL_BROADCAST, ignoreCase = true) ||
                     format.equals(Decoders.CELL_BROADCAST_UMTS, ignoreCase = true) -> cb(pdus, format)
@@ -44,8 +61,11 @@ internal object PduText {
         }.getOrDefault(NONE)
     }
 
-    private fun tpdu(pdus: List<ByteArray>): Decoded {
-        val trees = pdus.map { Decoders.decodeBytes(Decoders.TPDU, it) }
+    private fun tpdu(
+        pdus: List<ByteArray>,
+        direction: TpduDirection?,
+    ): Decoded {
+        val trees = pdus.map { Decoders.decodeBytes(Decoders.TPDU, it, direction) }
         val ordered =
             trees.withIndex().sortedWith(compareBy({ sequenceOf(it.value) ?: (it.index + 1) }, { it.index })).map { it.value }
         val text = join(ordered.map { it.textValue("user_data/text") })

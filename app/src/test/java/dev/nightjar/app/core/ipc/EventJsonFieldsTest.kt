@@ -205,4 +205,46 @@ class EventJsonFieldsTest {
         assertNull(events[0].subtype)
         assertEquals(Subtype.Silent.TYPE0, events[1].subtype)
     }
+
+    private fun pdus(vararg hex: String): JSONArray {
+        val array = JSONArray()
+        for (text in hex) {
+            val bytes =
+                text
+                    .replace(" ", "")
+                    .chunked(2)
+                    .map { it.toInt(16).toByte() }
+                    .toByteArray()
+            array.put(
+                java.util.Base64
+                    .getEncoder()
+                    .encodeToString(bytes),
+            )
+        }
+        return array
+    }
+
+    @Test
+    fun `the text of a sent event is decoded with the direction of the event`() {
+        // SMS-SUBMIT without an SMSC address in front, GSM 7-bit, text "Hi". Synthetic: the number is not real.
+        val o =
+            base("sent", ClassId.BINARY)
+                .put("direction", "OUT")
+                .put("pdus", pdus("01 00 0C 91 19 09 00 00 00 00 00 00 02 C834"))
+        assertEquals("Hi", parse(o).textBody)
+    }
+
+    @Test
+    fun `the text of a received event is decoded as before`() {
+        // SMS-DELIVER with an empty SMSC address, GSM 7-bit, text "Hi".
+        val o = base("received", ClassId.BINARY).put("pdus", pdus("00 04 04 81 2143 00 00 62113101020300 02 C834"))
+        assertEquals("Hi", parse(o).textBody)
+    }
+
+    @Test
+    fun `an event without a direction still gives the text of a received message`() {
+        val o = base("no-direction", ClassId.BINARY).put("pdus", pdus("00 04 04 81 2143 00 00 62113101020300 02 C834"))
+        o.remove("direction")
+        assertEquals("Hi", parse(o).textBody)
+    }
 }

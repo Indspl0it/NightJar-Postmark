@@ -126,9 +126,15 @@ class PayloadConnection
             return binder.takeIf { it.isBinderAlive }
         }
 
-        /** A session whose binder died is reported as [ControlResult.Dead] (and cleared); no session is NoSession. */
+        /**
+         * A session whose binder died is reported as [ControlResult.Dead] (and cleared). The death watch of the session
+         * store usually clears the session first; the store remembers that death for a short time, so the result is
+         * still [ControlResult.Dead] until the payload sends its next `hello`. No session without a recent death is
+         * [ControlResult.NoSession].
+         */
         private fun <T> noBinderResult(): ControlResult<T> {
-            val session = sessions.session ?: return ControlResult.NoSession
+            val session = sessions.session
+            if (session == null) return if (sessions.controlDiedRecently) ControlResult.Dead else ControlResult.NoSession
             session.control?.let(sessions::clearIfControl)
             return if (session.control != null) ControlResult.Dead else ControlResult.NoSession
         }

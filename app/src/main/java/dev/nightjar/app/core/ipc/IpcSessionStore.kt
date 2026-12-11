@@ -55,6 +55,12 @@ class IpcSessionStore
 
         private val deathWatch = AtomicReference<android.os.IBinder.DeathRecipient?>(null)
 
+        /**
+         * The wall time at which the control binder of the live session died, or null. A new `hello` resets it. It
+         * tells "the phone service stopped a moment ago and starts again" from "this app process never had a session".
+         */
+        private val controlDiedAtMs = AtomicReference<Long?>(null)
+
         /** The last hook-health document the payload sent, so a push without one does not reset the profile. */
         private val lastHealth = AtomicReference<HookHealth?>(null)
 
@@ -63,6 +69,18 @@ class IpcSessionStore
         val sessionId: String? get() = current.get()?.sessionId
 
         val isFirewallEnabled: Boolean get() = firewallEnabled.get()
+
+        /**
+         * True from the death of the control binder until the next `hello`, for at most [CONTROL_RESTART_WINDOW_MS].
+         * The phone service starts again by itself after a crash, and the payload sends `hello` when it starts, so in
+         * this window "no session" means "the phone service restarts". After the window without a `hello`, the payload
+         * did not come back, and the state is again "no session". A clock that went back also ends the window.
+         */
+        val controlDiedRecently: Boolean
+            get() {
+                val diedAt = controlDiedAtMs.get() ?: return false
+                return clock.now() - diedAt in 0..CONTROL_RESTART_WINDOW_MS
+            }
 
         /** The last hook-health document the payload sent, parsed (rules revision and error). */
         val health: HookHealth? get() = lastHealth.get()
@@ -84,6 +102,8 @@ class IpcSessionStore
         ): PayloadSession {
             val previous = current.getAndSet(null)
             previous?.control?.let { binder -> unlink(binder) }
+            // The payload is back: a death before this hello is over.
+            controlDiedAtMs.set(null)
             val session =
                 PayloadSession(
                     sessionId = UUID.randomUUID().toString(),
@@ -177,8 +197,24 @@ class IpcSessionStore
         fun clearIfControl(binder: android.os.IBinder) {
             val live = current.get() ?: return
             if (live.control !== binder) return
+            // The caller saw this binder dead. The time is stored before the session goes, so no reader sees "no
+            // session" without it.
+            controlDiedAtMs.set(clock.now())
             if (current.compareAndSet(live, null)) {
                 unlink(binder)
+                sessions.onSessionLost()
+            }
+        }
+
+        /**
+         * Drops the session of a handshake whose reply never left (timeout, cancellation, failure). The payload never
+         * learned [sessionId], so nothing may stay behind under it. A newer session is left alone.
+         */
+        fun abandon(sessionId: String) {
+            val live = current.get() ?: return
+            if (live.sessionId != sessionId) return
+            if (current.compareAndSet(live, null)) {
+                live.control?.let { binder -> unlink(binder) }
                 sessions.onSessionLost()
             }
         }
@@ -187,6 +223,9 @@ class IpcSessionStore
         private fun clearIfCurrent(sessionId: String) {
             val live = current.get() ?: return
             if (live.sessionId != sessionId) return
+            // Both callers report a dead control binder. The time is stored before the session goes, so no reader sees
+            // "no session" without it.
+            controlDiedAtMs.set(clock.now())
             if (current.compareAndSet(live, null)) sessions.onSessionLost()
         }
 
@@ -199,6 +238,15 @@ class IpcSessionStore
             private val sessionId: String,
         ) : android.os.IBinder.DeathRecipient {
             override fun binderDied() = clearIfCurrent(sessionId)
+        }
+
+        companion object {
+            /**
+             * How long after the death of the control binder the phone service counts as "restarting". Android starts
+             * the phone service again in a few seconds, and the payload then sends `hello` with a backoff of at most
+             * one minute. Two minutes cover both.
+             */
+            const val CONTROL_RESTART_WINDOW_MS = 120_000L
         }
     }
 

@@ -82,6 +82,11 @@ sealed interface IpcReply {
     }
 }
 
+/** One binder for the life of the app process. It has no methods; the payload only watches its death. */
+object AppAlive {
+    val token: android.os.IBinder by lazy { android.os.Binder() }
+}
+
 /** Converts a reply into the reply `Bundle` of the IPC protocol. */
 fun IpcReply.toBundle(): android.os.Bundle =
     android.os.Bundle().apply {
@@ -89,6 +94,8 @@ fun IpcReply.toBundle(): android.os.Bundle =
         when (this@toBundle) {
             is IpcReply.Hello -> {
                 putString(Ipc.Key.SESSION_ID, sessionId)
+                // Lives as long as this process: the payload links to its death and stops the keepalive calls.
+                putBinder(Ipc.Key.APP_ALIVE, AppAlive.token)
                 putString(Ipc.Key.RULES, rules)
                 putString(Ipc.Key.SETTINGS, settings)
                 if (firewallEnabled != null) putBoolean(Ipc.Key.FIREWALL_ENABLED, firewallEnabled)

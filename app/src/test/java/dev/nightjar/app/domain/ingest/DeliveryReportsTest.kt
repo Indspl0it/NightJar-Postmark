@@ -64,6 +64,55 @@ class DeliveryReportsTest {
     }
 
     @Test
+    fun `a report of unknown framing reads the same with a zero SMSC, a full SMSC and no SMSC`() {
+        val bare = StatusReportPdus.build(200, "15559000000002", 0x00, withSmsc = false)
+        // An SMSC address of 7 octets: type 0x91 and 6 digit octets (not a real number).
+        val smsc = byteArrayOf(0x07, 0x91.toByte(), 0x51, 0x55, 0x09, 0x00, 0x00, 0x10)
+        val framings =
+            mapOf(
+                "zero SMSC" to StatusReportPdus.build(200, "15559000000002", 0x00, withSmsc = true),
+                "full SMSC" to smsc + bare,
+                "bare" to bare,
+            )
+        for ((name, pdu) in framings) {
+            val facts = StatusReportFacts.readEitherFraming(pdu)
+            assertEquals(StatusReportFacts(200, "+15559000000002", 0x00), facts, name)
+        }
+    }
+
+    @Test
+    fun `a bare report with an odd digit count reads in either framing`() {
+        val facts = StatusReportFacts.readEitherFraming(StatusReportPdus.build(7, "9000000", 0x40, withSmsc = false))!!
+        assertEquals(7, facts.messageReference)
+        assertEquals("+9000000", facts.recipient)
+        assertEquals(DeliveryStatus.FAILED, facts.deliveryStatus)
+    }
+
+    @Test
+    fun `a bare report that looks like a prefixed report by chance is read bare`() {
+        // The first octet 0x06 reads as an SMSC length of 6. The octet after that "address" is a digit pair of
+        // TP-RA with the low bits of a status report, and the next ones give a TP-MR and an empty TP-RA.
+        val bare = StatusReportPdus.build(200, "15559025550000", 0x00, withSmsc = false)
+        // The fixed prefixed read accepts the chance report: this is the wrong answer the framing rule prevents.
+        assertEquals(0x55, StatusReportFacts.read(bare, withSmsc = true)!!.messageReference)
+        val facts = StatusReportFacts.readEitherFraming(bare)!!
+        assertEquals(200, facts.messageReference)
+        assertEquals("+15559025550000", facts.recipient)
+        assertEquals(DeliveryStatus.DELIVERED, facts.deliveryStatus)
+    }
+
+    @Test
+    fun `a report that is clean in no framing is read as the framework reads it`() {
+        // A truncated report: no TP-ST in either framing.
+        val full = StatusReportPdus.build(1, "15559000000002", 0)
+        assertNull(StatusReportFacts.readEitherFraming(full.copyOf(full.size - 1)))
+        assertNull(StatusReportFacts.readEitherFraming(byteArrayOf()))
+        // TP-SCTS is not BCD, so no framing is clean: the prefixed read still gives the facts.
+        val odd = full.copyOf().also { it[it.size - 15] = 0xFF.toByte() }
+        assertEquals(1, StatusReportFacts.readEitherFraming(odd)!!.messageReference)
+    }
+
+    @Test
     fun `TP-ST maps to delivered, pending or failed`() {
         assertEquals(DeliveryStatus.DELIVERED, DeliveryStatus.fromTpSt(0x00))
         assertEquals(DeliveryStatus.DELIVERED, DeliveryStatus.fromTpSt(0x1F))

@@ -7,6 +7,7 @@ import dev.nightjar.app.data.db.PduDao
 import dev.nightjar.app.domain.known.KnownOriginatorMatcher
 import dev.nightjar.contract.Direction
 import dev.nightjar.contract.Transport
+import dev.nightjar.pduparse.TpduFacts
 import dev.nightjar.pduparse.TpduParser
 import javax.inject.Inject
 
@@ -55,15 +56,35 @@ data class StatusReportFacts(
         private const val TON_ALPHANUMERIC = 5
 
         /**
-         * Reads TP-MR, TP-RA and TP-ST with the shared [TpduParser] (: one parser). [withSmsc] is true when [bytes]
-         * start with the SMSC address (a radio PDU, CS) and false for a bare TPDU (IMS). Returns null when the bytes are
-         * not a complete status report. Never throws.
+         * Reads TP-MR, TP-RA and TP-ST with the shared [TpduParser] (: one parser) in one fixed framing. [withSmsc] is
+         * true when [bytes] start with the SMSC address (a radio PDU) and false for a bare TPDU. Use it only when the
+         * source fixes the framing (CS); an IMS report can have either framing, see [readEitherFraming]. Returns null
+         * when the bytes are not a complete status report. Never throws.
          */
         fun read(
             bytes: ByteArray,
             withSmsc: Boolean,
-        ): StatusReportFacts? {
-            val facts = if (withSmsc) TpduParser.parseRadio(bytes) else TpduParser.parse(bytes)
+        ): StatusReportFacts? = of(if (withSmsc) TpduParser.parseRadio(bytes) else TpduParser.parse(bytes))
+
+        /**
+         * Reads a status report whose framing the source does not fix (IMS: the SMSC address is in front, but some
+         * builds hand over the bare TPDU). The framing is chosen with the rule the module uses
+         * ([TpduParser.parseEitherFraming]): a framing is accepted only when its read is clean and every field of the
+         * report is consistent, so a bare report that looks like a status report by chance when read with a prefix
+         * does not win. The prefixed read is tried first. When no framing is clean, the result is the read in the
+         * framework's framing (prefixed), then the bare read, as for a damaged report. Never throws.
+         */
+        fun readEitherFraming(bytes: ByteArray): StatusReportFacts? {
+            val chosen = TpduParser.parseEitherFraming(bytes)
+            if (chosen.statusReport() && TpduParser.cleanRead(chosen)) return of(chosen)
+            // The chosen read is not a report (octets that look like another message type in that framing): the
+            // row is a report, so a clean bare report still counts.
+            val bare = TpduParser.parse(bytes)
+            if (bare.statusReport() && TpduParser.cleanRead(bare)) return of(bare)
+            return read(bytes, withSmsc = true) ?: read(bytes, withSmsc = false)
+        }
+
+        private fun of(facts: TpduFacts): StatusReportFacts? {
             if (!facts.statusReport() || facts.messageReference() < 0 || facts.status() < 0) return null
             return StatusReportFacts(facts.messageReference(), recipient(facts.tpdu()), facts.status())
         }
@@ -92,9 +113,18 @@ class DeliveryReportLinker
     ) {
         /** Decodes the report [row] and stores the facts and the link (the sent message id, or null when none matches). */
         suspend fun link(row: MessageEntity) {
-            // An IMS report is a bare TPDU; a CS report is the radio PDU with the SMSC address in front.
-            val withSmsc = row.transport != Transport.IMS.wire()
-            val facts = pdus.forMessage(row.id).firstNotNullOfOrNull { StatusReportFacts.read(it.bytes, withSmsc) } ?: return
+            // A CS report is the radio PDU with the SMSC address in front. An IMS report has the SMSC address too (the
+            // framework reads it with SmsMessage.createFromPdu), but some builds hand over the bare TPDU: the framing
+            // is chosen by evidence, with the rule the module uses.
+            val ims = row.transport == Transport.IMS.wire()
+            val facts =
+                pdus.forMessage(row.id).firstNotNullOfOrNull {
+                    if (ims) {
+                        StatusReportFacts.readEitherFraming(it.bytes)
+                    } else {
+                        StatusReportFacts.read(it.bytes, withSmsc = true)
+                    }
+                } ?: return
             // The same normalization as the stored originatorNorm and destinationNorm.
             val recipient = KnownOriginatorMatcher.normalize(facts.recipient)
             val sent =

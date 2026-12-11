@@ -266,6 +266,108 @@ class EventProviderTest {
     }
 
     @Test
+    fun `a hello answers while the database is still opening and the snapshot follows`() {
+        shadowOf(userManager).setUserUnlocked(false)
+        val opened = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val pushed = java.util.concurrent.LinkedBlockingQueue<HelloSnapshot>()
+        val provider =
+            provider().apply {
+                helloSnapshotWaitMs = 50
+                snapshotSource = {
+                    opened.await()
+                    HelloSnapshot(rules = "{\"r\":1}", settings = "{\"s\":1}")
+                }
+                snapshotPush = { pushed.add(it) }
+            }
+
+        val reply = hello(provider)
+
+        // The reply has a session and no documents: the payload keeps its stored snapshot.
+        assertNotNull(reply?.getString(Ipc.Key.SESSION_ID))
+        assertNull(reply!!.getString(Ipc.Key.RULES))
+        assertNull(reply.getString(Ipc.Key.SETTINGS))
+        assertTrue(sessions.matches(reply.getString(Ipc.Key.SESSION_ID)))
+        assertNull(pushed.poll())
+
+        opened.complete(Unit)
+
+        val late = pushed.poll(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(HelloSnapshot(rules = "{\"r\":1}", settings = "{\"s\":1}"), late)
+    }
+
+    @Test
+    fun `a ready snapshot goes into the hello reply and is not pushed again`() {
+        shadowOf(userManager).setUserUnlocked(false)
+        val pushed = java.util.concurrent.LinkedBlockingQueue<HelloSnapshot>()
+        val provider =
+            provider().apply {
+                helloSnapshotWaitMs = 5_000
+                snapshotSource = { HelloSnapshot(rules = "{\"r\":1}", settings = "{\"s\":1}") }
+                snapshotPush = { pushed.add(it) }
+            }
+
+        val reply = hello(provider)
+
+        assertEquals("{\"r\":1}", reply?.getString(Ipc.Key.RULES))
+        assertEquals("{\"s\":1}", reply?.getString(Ipc.Key.SETTINGS))
+        assertNull(pushed.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun `a hello that times out answers BUSY and leaves no session behind`() {
+        shadowOf(userManager).setUserUnlocked(false)
+        val pushed = java.util.concurrent.LinkedBlockingQueue<HelloSnapshot>()
+        val provider =
+            provider().apply {
+                callTimeoutMs = 100
+                helloSnapshotWaitMs = 60_000
+                snapshotSource = { kotlinx.coroutines.awaitCancellation() }
+                snapshotPush = { pushed.add(it) }
+            }
+
+        val reply = hello(provider)
+
+        assertEquals(IpcRules.BUSY, reply?.getString(Ipc.Key.ERROR))
+        assertNull(reply?.getString(Ipc.Key.SESSION_ID))
+        // The payload never saw the id, so the app must not hold a session under it.
+        assertNull(sessions.session)
+        assertNull(pushed.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun `a timed out hello does not end a newer session`() {
+        val newer = sessionId()
+
+        sessions.abandon("an-older-session")
+
+        assertTrue(sessions.matches(newer))
+    }
+
+    @Test
+    fun `a cancellation inside the rules snapshot is rethrown instead of answering without rules`() {
+        shadowOf(userManager).setUserUnlocked(true)
+        val choice = FirewallChoiceStore(ApplicationProvider.getApplicationContext())
+        val entry =
+            object : EventProviderEntryPoint by FakeEntryPoint(staging, sessions, userManager, null, choice) {
+                override fun rules(): Lazy<RulesRepository> =
+                    Lazy { throw kotlinx.coroutines.CancellationException("call cancelled") }
+            }
+        val provider =
+            EventProvider().apply {
+                attach(entry)
+                callingUid = { EventProvider.PHONE_UID }
+                helloSnapshotWaitMs = 5_000
+            }
+
+        val reply = hello(provider)
+
+        // A swallowed cancellation would answer a normal hello with a session and no rules.
+        assertNull(reply?.getString(Ipc.Key.SESSION_ID))
+        assertNotNull(reply?.getString(Ipc.Key.ERROR))
+        assertNull(sessions.session)
+    }
+
+    @Test
     fun `a caller that is not the phone process gets nothing`() {
         val reply = call(provider(uid = EventProvider.PHONE_UID + 1), """[{"eventId":"e1"}]""", sessionId())
 
@@ -321,6 +423,8 @@ class EventProviderTest {
         override fun moduleSettings(): Lazy<ModuleSettingsFactory> = unexpected()
 
         override fun firewallChoice(): Lazy<FirewallChoiceStore> = firewallChoice?.let { real -> Lazy { real } } ?: unexpected()
+
+        override fun connection(): Lazy<PayloadConnection> = unexpected()
 
         /**
          * The entry point exposes `dagger.Lazy`, so the double does too: a `kotlin.Lazy` here compiles
