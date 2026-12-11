@@ -1,5 +1,7 @@
 package dev.nightjar.decoder
 
+import dev.nightjar.pduparse.TpduParser
+
 /** Direction of a TPDU on the MS-SC interface (TS 23.040 9.2.3.1). */
 enum class TpduDirection {
     MS_TO_SC,
@@ -42,14 +44,59 @@ object Tpdu {
     ): Field {
         val smscLength = if (bytes.isNotEmpty()) bytes[0].toInt() and 0xFF else 0
         val prefix = bytes.size < 2 || (smscLength <= MAX_SMSC_OCTETS && 1 + smscLength < bytes.size)
-        if (!prefix) return decodeTree(ByteReader(bytes), direction, smsc = false).field
+        return when {
+            !prefix -> decodeTree(ByteReader(bytes), direction, smsc = false).field
+            direction == TpduDirection.MS_TO_SC && smscLength != 0 -> decodeSent(bytes, direction)
+            else -> decodeWithFramingRule(bytes, direction, smscLength)
+        }
+    }
+
+    /** A sent TPDU whose first octet is not 0x00. */
+    private fun decodeSent(
+        bytes: ByteArray,
+        direction: TpduDirection?,
+    ): Field {
+        // A sent TPDU comes from the tracker without an SMSC address: a first octet of 1 to 11 (SMS-SUBMIT
+        // with no optional field is 0x01) is not an SMSC length. The prefixed read is used only when the bare
+        // read fails and the prefixed read does not. A first octet of 0x00 stays an empty SMSC address.
+        // A read is good only when the reader did not run out and no field has an error (a reserved TP-MTI, a
+        // reserved type of address): an SMSC address read as a TPDU often fits the length but not the fields.
+        val bare = decodeTree(ByteReader(bytes), direction, smsc = false)
+        if (isGood(bare)) return bare.field
+        val prefixed = decodeTree(ByteReader(bytes), direction, smsc = true)
+        return when {
+            prefixed.failed -> bare.field
+            !hasError(prefixed.field) -> prefixed.field
+            bare.failed -> prefixed.field
+            else -> bare.field
+        }
+    }
+
+    /** Every other input that can have an SMSC prefix. */
+    private fun decodeWithFramingRule(
+        bytes: ByteArray,
+        direction: TpduDirection?,
+        smscLength: Int,
+    ): Field {
+        // Mobile-terminated or unknown direction: the shared framing rule decides when it has a clean read, so the
+        // tree shows the PDU as the payload read it.
+        val chosen = if (direction == TpduDirection.MS_TO_SC) null else TpduParser.parseEitherFraming(bytes)
+        if (chosen != null && TpduParser.cleanRead(chosen)) {
+            val bareChosen = chosen.tpdu()?.size == bytes.size
+            return decodeTree(ByteReader(bytes), direction, smsc = !bareChosen).field
+        }
         val withSmsc = decodeTree(ByteReader(bytes), direction, smsc = true)
-        if (withSmsc.failed && smscLength != 0 && withSmsc.mti != 2) {
+        if (!isGood(withSmsc) && smscLength != 0 && withSmsc.mti != 2) {
             val bare = decodeTree(ByteReader(bytes), direction, smsc = false)
-            if (!bare.failed) return bare.field
+            if (!bare.failed && (withSmsc.failed || !hasError(bare.field))) return bare.field
         }
         return withSmsc.field
     }
+
+    private fun hasError(f: Field): Boolean = f.error != null || f.children.any { hasError(it) }
+
+    /** True when the reader did not run out and no field has an error. */
+    private fun isGood(tree: Tree): Boolean = !tree.failed && !hasError(tree.field)
 
     /** Decodes from [reader]; the first octet is the SMSC length. */
     fun decode(

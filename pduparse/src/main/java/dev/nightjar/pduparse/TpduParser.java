@@ -53,7 +53,10 @@ public final class TpduParser {
 
     private TpduParser() {}
 
-    /** Parses a bare TPDU (no SMSC prefix), as delivered by IMS. */
+    /**
+     * Parses a bare TPDU (no SMSC prefix). An IMS arrival can have either framing: read it with
+     * {@link #parseEitherFraming(byte[])}.
+     */
     public static TpduFacts parse(byte[] tpdu) {
         try {
             return parseInternal(tpdu, null);
@@ -89,6 +92,145 @@ public final class TpduParser {
             if (bare.valid() && !Anomalies.malformed(bare.anomalyMask())) return bare;
         }
         return f;
+    }
+
+    /**
+     * Parses a PDU whose framing the source does not fix (an IMS arrival: the framework reads it with the SMSC
+     * address in front, but some builds hand over the bare TPDU). Both framings are read and the result is chosen
+     * by evidence:
+     * <ol>
+     *   <li>the read with the SMSC prefix, when it is a {@link #cleanRead(TpduFacts) clean read}. For a status
+     *       report the stripped prefix must also look like an SMSC address. A read that is not a status report
+     *       does not win when the bare read is a consistent status report;</li>
+     *   <li>else the bare read, when it is a clean read;</li>
+     *   <li>else, when neither is clean, the prefixed read if it is valid or the bare read is not, otherwise the bare
+     *       read. The anomaly codes of a PDU that is malformed in both framings are those of the framework's framing.</li>
+     * </ol>
+     * Never throws.
+     */
+    public static TpduFacts parseEitherFraming(byte[] pdu) {
+        try {
+            TpduFacts radio = parseRadioUnguarded(pdu);
+            if (pdu == null) return radio;
+            // The bare read is needed first only when the first octet has the MTI of a status report.
+            TpduFacts bare = pdu.length > 0 && (pdu[0] & 0x03) == 2 ? parseInternal(pdu, null) : null;
+            if (cleanRead(radio)) {
+                if (radio.statusReport()) {
+                    if (plausibleSmscPrefix(pdu, radio.tpdu().length) && !bareStatusReportWins(pdu, radio, bare)) {
+                        return radio;
+                    }
+                } else if (bare == null || !cleanRead(bare)) {
+                    // A bare status report that is consistent in every field is stronger evidence than the read of
+                    // its TP-RA digits as another message type: that read has no such check.
+                    if (bare == null) {
+                        // The octets in front are not an SMSC address when their type of address has bit 7 clear:
+                        // the PDU is a bare TPDU whose first octet is 11 or less. The bare read is used even when it
+                        // is malformed, so a damaged bare TPDU is classed as damaged and not as another message.
+                        if (radio.tpdu() != null && !plausibleSmscPrefix(pdu, radio.tpdu().length)) {
+                            TpduFacts plain = parseInternal(pdu, null);
+                            if (plain.valid()) return plain;
+                        }
+                        if (bareWithoutAnomalyWins(pdu, radio)) return parseInternal(pdu, null);
+                    }
+                    return radio;
+                }
+            }
+            if (bare == null) bare = parseInternal(pdu, null);
+            if (cleanRead(bare)) return bare;
+            return radio.valid() || !bare.valid() ? radio : bare;
+        } catch (RuntimeException e) {
+            // Unreachable by design (FuzzTest proves it); fail open.
+            return error(e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * True when {@code f} is good evidence for the framing it was read in: the header could be read and there is no
+     * code of known damage. A status report has no user data length to check the read against, so it must also be
+     * consistent in every field (see {@link #consistentStatusReport(byte[])}): TPDU octets that only look like a
+     * status report by chance do not pass.
+     */
+    public static boolean cleanRead(TpduFacts f) {
+        if (f == null || !f.valid() || Anomalies.malformed(f.anomalyMask())) return false;
+        return !f.statusReport() || consistentStatusReport(f.tpdu());
+    }
+
+    /**
+     * Checks a bare SMS-STATUS-REPORT field by field (TS 23.040 section 9.2.2.3): TP-RA has 1 to 20 digits and a type
+     * of address with bit 7 set, TP-SCTS and TP-DT hold BCD digits, TP-ST is present, and what follows TP-ST is
+     * nothing or a TP-PI octet with its reserved bits 0.
+     */
+    static boolean consistentStatusReport(byte[] t) {
+        // First octet, TP-MR, then the TP-RA length and type of address.
+        if (t == null || t.length < 4 || (t[0] & 0x03) != 2) return false;
+        int length = t[2] & 0xFF;
+        int toa = t[3] & 0xFF;
+        if (length < 1 || length > MAX_ADDRESS_DIGITS || (toa & 0x80) == 0) return false;
+        int i = 4 + addressOctets(length, toa);
+        if (i + STATUS_TAIL > t.length) return false;
+        if (!bcdTimestamp(t, i) || !bcdTimestamp(t, i + 7)) return false;
+        int after = i + STATUS_TAIL;
+        return after == t.length || (t[after] & 0x78) == 0;
+    }
+
+    /** Year, month, day, hour, minute and second are two BCD digits each. The time zone octet has a sign bit. */
+    private static boolean bcdTimestamp(byte[] t, int offset) {
+        for (int k = 0; k < 6; k++) {
+            int v = t[offset + k] & 0xFF;
+            if ((v & 0x0F) > 9 || (v >> 4) > 9) return false;
+        }
+        return true;
+    }
+
+    /**
+     * True when the octets in front of a TPDU of {@code tpduLength} octets can be an SMSC address: no prefix, a
+     * zero-length address, or an address whose type octet has bit 7 set (TS 24.011 section 8.2.5.1).
+     */
+    private static boolean plausibleSmscPrefix(byte[] pdu, int tpduLength) {
+        int prefix = pdu.length - tpduLength;
+        return prefix <= 1 || (pdu[1] & 0x80) != 0;
+    }
+
+    /**
+     * Tie-break for octets that are a consistent status report in both framings. A bare status report with a long
+     * TP-RA can also read as an SMSC address followed by a shorter status report: the two reads share TP-SCTS, TP-DT
+     * and TP-ST, so length and timestamps cannot tell them apart. The evidence that differs is the recipient address
+     * of each read (a real TP-RA has 3 to 15 digits) and the type of address of the prefix (a real SMSC address is
+     * unknown, international or national in the unknown or ISDN plan). The bare read wins only when it has more of
+     * this evidence; a tie stays with the framework's framing.
+     */
+    private static boolean bareStatusReportWins(byte[] pdu, TpduFacts radio, TpduFacts bare) {
+        byte[] t = radio.tpdu();
+        if (bare == null || !bare.statusReport() || !cleanRead(bare)) return false;
+        if (t == null || t.length < 3 || pdu.length < 3 || pdu.length - t.length <= 1) return false;
+        int radioScore = (plausibleRecipientDigits(t[2] & 0xFF) ? 1 : 0) + (typicalSmscToa(pdu[1] & 0xFF) ? 1 : 0);
+        // The bare read has no prefix to doubt.
+        int bareScore = (plausibleRecipientDigits(pdu[2] & 0xFF) ? 1 : 0) + 1;
+        return bareScore > radioScore;
+    }
+
+    /**
+     * Tie-break for a PDU that is a clean read in both framings but is not a status report. A bare SMS-DELIVER whose
+     * first octet is 11 or less (0x04 when TP-MMS is set) can also read as a short SMSC address followed by another
+     * TPDU. That read is clean only because its codes of damage are soft ones (for example a reserved type of address,
+     * or user data shorter than TP-UDL). The bare read wins when the prefixed read has any anomaly code and the bare
+     * read has none; a tie stays with the framework's framing.
+     */
+    private static boolean bareWithoutAnomalyWins(byte[] pdu, TpduFacts radio) {
+        byte[] t = radio.tpdu();
+        if (radio.anomalyMask() == 0 || t == null || t.length >= pdu.length) return false;
+        TpduFacts bare = parseInternal(pdu, null);
+        return cleanRead(bare) && bare.anomalyMask() == 0;
+    }
+
+    /** E.164 numbers have at most 15 digits; a recipient of 1 or 2 digits is not a subscriber or a short code. */
+    private static boolean plausibleRecipientDigits(int digits) {
+        return digits >= 3 && digits <= 15;
+    }
+
+    /** Type of number unknown, international or national, numbering plan unknown or ISDN (TS 23.040 9.1.2.5). */
+    private static boolean typicalSmscToa(int toa) {
+        return (toa & 0x80) != 0 && ((toa >> 4) & 0x07) <= 2 && (toa & 0x0F) <= 1;
     }
 
     /**

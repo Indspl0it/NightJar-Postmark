@@ -58,9 +58,16 @@ object Decoders {
         return guardedHex(kind.lowercase(Locale.ROOT), hex) { decodeBytes(kind, it) }
     }
 
-    fun decodeBytes(kind: String, bytes: ByteArray): Field =
+    fun decodeBytes(kind: String, bytes: ByteArray): Field = decodeBytes(kind, bytes, null)
+
+    /**
+     * As [decodeBytes], with the [direction] of a `tpdu` when the caller knows it (a sent message is
+     * [TpduDirection.MS_TO_SC], a received one [TpduDirection.SC_TO_MS]). A sent TPDU has no SMSC address, so the
+     * direction keeps its first octet from being read as an SMSC length. Other kinds ignore it.
+     */
+    fun decodeBytes(kind: String, bytes: ByteArray, direction: TpduDirection?): Field =
         when (kind.lowercase(Locale.ROOT)) {
-            TPDU -> Tpdu.decode(bytes)
+            TPDU -> Tpdu.decode(bytes, direction)
             UDH -> guarded("udh", bytes) { Udh.decode(ByteReader(bytes)) }
             WSP -> Wsp.decode(bytes)
             WBXML -> Wbxml.decode(bytes).field
@@ -91,7 +98,7 @@ object Decoders {
     fun anomalies(kind: String, bytes: ByteArray): List<AnomalyCode> =
         when (kind.lowercase(Locale.ROOT)) {
             TPDU -> {
-                TpduParser.parseRadio(bytes).anomalies()
+                TpduParser.parseEitherFraming(bytes).anomalies()
             }
 
             UDH -> {

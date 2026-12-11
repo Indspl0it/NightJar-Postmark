@@ -353,4 +353,110 @@ class TpduParserTest {
         assertNull(later.ota(), "a later segment carries secured data only");
         assertEquals(List.of(), later.anomalies());
     }
+
+    /** A bare status report: TP-MR 0xC8, a 14-digit TP-RA, zero timestamps, TP-ST 0x00. Synthetic. */
+    private static final String STATUS_BARE = "06C80E9151550900000020" + "0000000000000000000000000000" + "00";
+    /**
+     * As {@link #STATUS_BARE}, but the TP-RA digits make the read with an SMSC prefix look like a status report: the
+     * octet after the 6-octet "address" has MTI 2 and the next ones give a TP-MR and an empty TP-RA.
+     */
+    private static final String STATUS_BARE_CHANCE = "06C80E9151550952550000" + "0000000000000000000000000000" + "00";
+
+    @Test
+    void eitherFramingReadsAStatusReportWithAndWithoutSmsc() {
+        for (String pdu : List.of(STATUS_BARE, "00" + STATUS_BARE, "0791515509000010" + STATUS_BARE, STATUS_FAILED)) {
+            TpduFacts f = TpduParser.parseEitherFraming(hex(pdu));
+            assertTrue(f.statusReport(), pdu);
+            assertTrue(TpduParser.cleanRead(f), pdu);
+        }
+        assertEquals(0xC8, TpduParser.parseEitherFraming(hex(STATUS_BARE)).messageReference());
+        assertEquals(0xC8, TpduParser.parseEitherFraming(hex("0791515509000010" + STATUS_BARE)).messageReference());
+        assertEquals(0x40, TpduParser.parseEitherFraming(hex(STATUS_FAILED)).status());
+    }
+
+    @Test
+    void eitherFramingRejectsAChanceStatusReport() {
+        // The fixed prefixed read is a valid status report with no anomaly, but it is not consistent (TP-RA is empty).
+        TpduFacts chance = TpduParser.parseRadio(hex(STATUS_BARE_CHANCE));
+        assertTrue(chance.statusReport());
+        assertTrue(chance.valid());
+        assertEquals(0x55, chance.messageReference());
+        assertFalse(TpduParser.cleanRead(chance));
+        TpduFacts f = TpduParser.parseEitherFraming(hex(STATUS_BARE_CHANCE));
+        assertEquals(0xC8, f.messageReference());
+        assertEquals(0x00, f.status());
+        assertTrue(TpduParser.cleanRead(f));
+    }
+
+    @Test
+    void eitherFramingKeepsTheRulesOfTheFixedFramings() {
+        // A normal SMS-DELIVER with its SMSC prefix: the prefixed read wins and has no anomaly.
+        TpduFacts text = TpduParser.parseEitherFraming(hex(TEXT));
+        assertTrue(text.valid());
+        assertEquals(List.of(), text.anomalies());
+        assertNotNull(text.smsc());
+        // The same TPDU without the prefix.
+        TpduFacts bare = TpduParser.parseEitherFraming(hex(TEXT.substring(12)));
+        assertTrue(bare.valid());
+        assertEquals(List.of(), bare.anomalies());
+        assertEquals(text.originator(), bare.originator());
+        // Status reports with TP-PI stay clean reads.
+        assertTrue(TpduParser.cleanRead(TpduParser.parseEitherFraming(hex(STATUS_PI_EXT))));
+        assertTrue(TpduParser.cleanRead(TpduParser.parseEitherFraming(hex(STATUS_UD_NO_DCS))));
+        // Total: no input throws.
+        assertFalse(TpduParser.cleanRead(null));
+        assertFalse(TpduParser.cleanRead(TpduParser.parseEitherFraming(null)));
+        assertFalse(TpduParser.cleanRead(TpduParser.parseEitherFraming(new byte[0])));
+        assertFalse(TpduParser.cleanRead(TpduParser.parseEitherFraming(new byte[] {0x06})));
+    }
+
+    /** Synthetic bare status report, TP-RA of 16 digits chosen so the read with an SMSC prefix is consistent too. */
+    private static final String STATUS_BARE_LONG_RA =
+            "06C81091" + "5555551255029155" + "0000000000000000000000000000" + "00";
+
+    /** As above with 15 digits (the last octet has the filler nibble) and a TP-MR that looks like an SMSC type. */
+    private static final String STATUS_BARE_15_DIGITS =
+            "06910F91" + "55555512550291F5" + "0000000000000000000000000000" + "00";
+
+    @Test
+    void bareStatusReportWithLongRecipientIsNotReadWithAnSmscPrefix() {
+        // Both framings are consistent status reports: the prefixed read alone is clean.
+        assertTrue(TpduParser.cleanRead(TpduParser.parseRadio(hex(STATUS_BARE_LONG_RA))));
+        assertTrue(TpduParser.cleanRead(TpduParser.parse(hex(STATUS_BARE_LONG_RA))));
+        for (String pdu : new String[] {STATUS_BARE_LONG_RA, STATUS_BARE_15_DIGITS}) {
+            byte[] bytes = hex(pdu);
+            TpduFacts f = TpduParser.parseEitherFraming(bytes);
+            assertTrue(f.statusReport(), pdu);
+            assertTrue(TpduParser.cleanRead(f), pdu);
+            assertEquals(bytes.length, f.tpdu().length, pdu);
+            assertEquals(bytes[1] & 0xFF, f.messageReference(), pdu);
+        }
+        // A status report that does have an SMSC address in front keeps the prefixed read.
+        byte[] prefixed = hex("0791515509000010" + STATUS_BARE);
+        assertEquals(prefixed.length - 8, TpduParser.parseEitherFraming(prefixed).tpdu().length);
+    }
+
+    @Test
+    void bareDeliverWithLowFirstOctetIsNotReadBehindAFalseSmscAddress() {
+        // SMS-DELIVER with TP-MMS set (first octet 0x04), bare, as some IMS builds hand it over. Read with a prefix,
+        // 0x04 would be an SMSC length and 0x0C its type of address, which has bit 7 clear: not an SMSC address.
+        String deliver = "040C9119090000000000006211500000000003414243";
+        byte[] bare = hex(deliver);
+        TpduFacts f = TpduParser.parseEitherFraming(bare);
+        assertEquals(bare.length, f.tpdu().length);
+        assertEquals(0, f.anomalyMask());
+        // The same TPDU behind a real SMSC address keeps the prefixed read.
+        byte[] prefixed = hex("07911909000000F0" + deliver);
+        assertEquals(bare.length, TpduParser.parseEitherFraming(prefixed).tpdu().length);
+        assertEquals(0, TpduParser.parseEitherFraming(prefixed).anomalyMask());
+    }
+
+    @Test
+    void bareMalformedDeliverWithLowFirstOctetStaysMalformed() {
+        // TP-UDL (0x50) is far longer than the user data. The read behind a false SMSC address would hide the damage.
+        byte[] bare = hex("040C9119090000000000006211500000000050414243");
+        TpduFacts f = TpduParser.parseEitherFraming(bare);
+        assertEquals(bare.length, f.tpdu().length);
+        assertTrue(f.anomalies().contains(AnomalyCode.UDL_LONG));
+    }
 }
