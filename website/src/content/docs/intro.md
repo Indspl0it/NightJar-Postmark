@@ -32,9 +32,9 @@ WIB browser on the SIM made it send the phone's location and device ID to the at
 screen.
 
 - The Recommended preset blocks SIM updates.
-- NightJar rates a SIM update with an S@T or WIB browser command as High. A SIM update addressed to a SIM app that
+- NightJar rates a SIM update with an S@T or WIB browser command as Threat. A SIM update addressed to a SIM app that
   attacks use is Suspicious, and the message detail names the app.
-- If the SIM sends a message within 10 minutes after a SIM update arrived, NightJar marks it High. This is the
+- If the SIM sends a message within 10 minutes after a SIM update arrived, NightJar marks it Threat. This is the
   Simjacker sequence.
 
 ## Malformed messages and zero-click bugs
@@ -53,7 +53,7 @@ NightJar parses each message with its own parser before Android does. The parser
   malformed SMS. NightJar marks the negative header length of CVE-2026-58882 as a malformed WAP push.
 - If you turned off blocking, NightJar still catches the parser crash in the WAP push handler and drops the message,
   so the phone service keeps running.
-- Two or more malformed messages within 10 minutes raise a High alert.
+- Two or more malformed messages within 10 minutes raise a Threat alert.
 
 ## Remote configuration changes
 

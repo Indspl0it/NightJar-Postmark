@@ -103,10 +103,10 @@ you can find them on the screen.
 
 Use the bug or feature issue template on GitHub. A bug report needs:
 
-1. The NightJar version (Settings > About).
+1. The NightJar version (Settings > Guide).
 2. The build fingerprint.
 3. The root manager, the Zygisk implementation, and the Xposed framework (Vector or LSPosed) with its version.
-4. The diagnostics file from Settings > Diagnostics > **Share diagnostics**.
+4. The diagnostics file from Settings > Device > **Share diagnostics**.
 
 Don't paste real message text or a full phone number. For a security problem, see the
 [security policy](/NightJar-Postmark/security/).

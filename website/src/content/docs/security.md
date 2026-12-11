@@ -10,7 +10,7 @@ Don't open a public issue for a security problem. Use GitHub's private vulnerabi
 
 Include:
 
-1. The NightJar version (Settings > About).
+1. The NightJar version (Settings > Guide).
 2. The build fingerprint (`adb shell getprop ro.build.fingerprint`).
 3. The root manager, the Zygisk implementation, and the Xposed framework (Vector or LSPosed) with its version.
 4. The impact: what an attacker gets, and what the attacker needs, such as a malformed SMS, a malicious app or

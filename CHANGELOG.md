@@ -5,6 +5,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- New look for all screens: Home, Messages, Detail, Protection, Protection status, Settings and the first-run setup.
+- Messages is an inbox: a search bar with a menu (Export, Select, Mark all reviewed), quick chips with counts (All,
+  Threats, On hold, Blocked, Reports), a list grouped by day and a Filter button.
+- The filter sheet has the groups Date, Outcome, Type, SIM, Severity and More. It shows how many messages match
+  before you apply it. Active filters show as chips that you can remove one at a time.
+- Date filters: Today, This week, This month, or days picked from a calendar month. The calendar marks the days that
+  have messages.
+- The search marks the search text in the list and keeps the active filters.
+- The highest severity is named Threat.
+- Settings has the groups Alerts, Protection, Data, Privacy, Device, Display and Guide.
+
+### Removed
+
+- The Day, 7 days and 30 days switch, the date pager and the hour grid of Messages. The Date filter replaces them.
+
+### Fixed
+
+- The floating tab bar no longer covers the last rows of the Messages list.
+
 ## [0.5.1] - 2026-11-16
 
 First public release, licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). The

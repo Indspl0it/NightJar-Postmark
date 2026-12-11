@@ -47,7 +47,7 @@ Open Settings > Cell broadcasts.
 | Record broadcasts | On | NightJar records each cell broadcast the phone receives. |
 | Receive all channels | Off | Researcher mode only. NightJar asks the modem for all broadcast channels (0 to 65535) instead of only the channels Android selects. |
 
-To get a notification with a copy of each cell broadcast, turn on Settings > Notifications > **Broadcast copies**.
+To get a notification with a copy of each cell broadcast, turn on Settings > Alerts > **Broadcast copies**.
 
 :::note
 **Receive all channels** changes the modem's channel list, so the phone can receive more broadcasts than usual.

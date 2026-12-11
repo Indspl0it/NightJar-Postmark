@@ -11,7 +11,7 @@ when you need to, for example to allow a carrier service you use.
 
 <div class="nj-screens">
 	<figure>
-		<Image class="nj-screen" src={protection} alt="The Protection screen with the Blocking switch, the Recommended preset and the actions of each type." />
+		<Image class="nj-screen" src={protection} alt="The Protection screen with the Blocking switch, the Recommended preset, the number of types for each action and the list of types." />
 		<figcaption>Protection with the Recommended preset</figcaption>
 	</figure>
 </div>
@@ -23,7 +23,7 @@ Each message type has one of four actions:
 | Action | What NightJar does |
 |---|---|
 | Allow | Records the message. Android delivers it as usual. |
-| Allow and notify | Records the message, delivers it and sends you a notification. How the notification looks depends on the message's severity. |
+| Notify | Records the message, delivers it and sends you a notification. How the notification looks depends on the message's severity. |
 | Hold | Keeps the message in NightJar until you decide. No other app receives it. You can release it to your messaging app or block it on the [Held messages](/NightJar-Postmark/guide/held-messages/) screen. |
 | Block | Discards the message before any app sees it. NightJar keeps the record. |
 
@@ -35,10 +35,10 @@ it.
 The **Blocking** switch at the top turns holding and blocking on or off for all types. With blocking off, NightJar
 still records messages and sends notifications, so you can see what your phone receives before you block anything.
 
-When you turn the switch off, NightJar asks **Turn off blocking?** first. Turning it on takes effect at once. Safe
+When you turn the switch off, NightJar asks **Turn off blocking** first. Turning it on takes effect at once. Safe
 mode is a separate switch in Settings and also pauses blocking.
 
-Below the switch is the active preset. If blocking can't work, NightJar shows the reason in its place:
+Below the switch is the **Preset** row. If blocking can't work, NightJar shows a notice with the reason:
 
 | Message | What to do |
 |---|---|
@@ -49,7 +49,7 @@ Below the switch is the active preset. If blocking can't work, NightJar shows th
 
 ## Presets
 
-Tap the preset line under the Blocking switch to choose a preset.
+Select the **Preset** row under the Blocking switch to choose a preset.
 
 | Preset | Action |
 |---|---|
@@ -60,18 +60,24 @@ Tap the preset line under the Blocking switch to choose a preset.
 | Custom | Shown after you change the action of any single type. You can't select it directly. |
 
 A preset replaces the action of every type. If your current preset is Custom, NightJar first asks **Replace your
-custom settings?** Custom rules and known senders stay as they are. [Message types](/NightJar-Postmark/features/message-types/)
+custom settings**. Custom rules and known senders stay as they are. [Message types](/NightJar-Postmark/features/message-types/)
 lists what each preset does with each type.
 
 Before you choose Strict or Quarantine, read the [blocking cautions](/NightJar-Postmark/safety/blocking-cautions/). Blocking
 voicemail indicators, MMS notifications or settings pushes can stop the matching carrier feature.
 
+## Applied now
+
+**Applied now** shows how many types have each action now: **Block**, **Hold**, **Notify** and **Allow**. The bar
+above the numbers shows the same shares.
+
 ## Setting a single type
 
-Each type has a row with its name, a one-line description, the **Allow**, **Hold** and **Block** buttons, and a
-**Notify me** bell. Some examples of the descriptions:
+**Classes** lists the types in groups. Each row shows the name of the type and its action. Select a row to open a
+sheet with a one-line description and the actions **Allow**, **Notify**, **Hold** and **Block**. Select an action
+to apply it. Some examples of the descriptions:
 
-| Type | Description on the row |
+| Type | Description |
 |---|---|
 | Settings push | Tries to change your network settings. |
 | Malformed WAP push | A push message that NightJar cannot read. |
@@ -79,21 +85,18 @@ Each type has a row with its name, a one-line description, the **Allow**, **Hold
 | SIM update | The network sends data to your SIM. |
 | Silent SMS (Type 0) | This message has no text. The phone only sends a confirmation to the network. |
 
-The bell switches between Allow and Allow and notify. When a type is set to Hold or Block, the bell shows off and you
-can't change it.
-
-A lock on a button means that action isn't available for the type. Tap the lock to see the reason:
+If an action isn't available for the type, you can't select it, and the sheet shows the reason:
 
 | Reason | Meaning |
 |---|---|
 | NightJar cannot release this type later, so it cannot hold it. | NightJar can block the type but not hold it. This applies to SIM updates, cell broadcasts and malformed messages. |
-| NightJar can only allow this type. Select the bell to get a notification for each message. | NightJar can't stop the message. For example, Android discards a silent SMS before NightJar sees it. |
+| NightJar can only allow this type. Select Notify to get a notification for each message. | NightJar can't stop the message. For example, Android discards a silent SMS before NightJar sees it. |
 | Allow is the only action for this type. | The type stays on Allow. This applies to regular texts, delivery reports and messages saved to the SIM. To hold or block regular texts from one sender, use a custom rule. |
 | NightJar cannot hold or block this type. Use the row of the type that it arrives as, for example Data message to a port. | NightJar names the type only after it sees which app receives the message, too late to stop it. This applies to voicemail control, missed-call notices, app-only messages, carrier app messages, chat (RCS) setup and messages handled by the phone maker. To hold or block them, set the action on the row of the type they arrive as. |
 
 NightJar asks before two kinds of block:
 
-- **Block SIM updates?** Your carrier uses SIM updates for roaming lists, keys and SIM services. If you block them,
+- **Block SIM updates**. Your carrier uses SIM updates for roaming lists, keys and SIM services. If you block them,
   your SIM may fall out of date. The network still gets a normal confirmation.
 - **This may break Voicemail indicator.** If you block voicemail indicators, the voicemail icon no longer turns on or
   off. Calls and regular texts keep working.
@@ -102,13 +105,12 @@ NightJar asks before two kinds of block:
 
 ## Emergency alerts
 
-Emergency alerts have a row with no buttons and the line "NightJar cannot block or hold emergency alerts." NightJar
-records them and always delivers them. Tap the row to see "NightJar can never block or hold emergency alerts.
-NightJar still records them."
+Emergency alerts are under **Always allowed**. NightJar records them and always delivers them. Select the row to see
+"NightJar can never block or hold emergency alerts. NightJar still records them."
 
 ## Custom rules and known senders
 
-The links at the bottom of the screen open two lists that work alongside the preset:
+The **Rules** section at the bottom of the screen opens two lists that work alongside the preset:
 
 - [**Custom rules**](/NightJar-Postmark/guide/custom-rules/) match on sender, port, text and more, and take priority over the
   preset. For example, a rule can allow your carrier's settings number in a type you block. A rule can't block or

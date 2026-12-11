@@ -14,7 +14,7 @@ Apps on your phone can send SMS without going through your messaging app, and th
 | Hidden message sent by an app | An app sent a message without your messaging app. Android didn't save it. | Suspicious |
 | Data message sent | An app sent a data message to a port. Data messages never appear in your messaging app. | Suspicious |
 | Raw message sent | An app sent a raw SMS packet instead of using the normal message API. | Suspicious |
-| The SIM sent a message | The SIM asked the phone to send a message that you didn't write. The Simjacker attack uses this path. | High |
+| The SIM sent a message | The SIM asked the phone to send a message that you didn't write. The Simjacker attack uses this path. | Threat |
 | Voicemail setup message | The phone sent a voicemail setup message to your carrier. | Normal |
 
 NightJar doesn't record messages you send from your default messaging app. To record them too, turn on **Also record
@@ -33,7 +33,7 @@ sentence to the message detail.
 | Short code | The destination has 6 digits or fewer | Suspicious | "The destination is a short code, which can carry a charge." |
 | Premium number | The destination matches NightJar's list of charged short codes and premium-rate numbers | Suspicious | "The destination matches a charged short code or a premium-rate number." |
 | First send | The app sends a message for the first time on this phone | Suspicious | "This app has never sent a message on this phone before." |
-| SIM sends after an update | The SIM sends a message within 10 minutes after a SIM update arrived | High | "The SIM sent a message after it received an update. This is the Simjacker pattern." |
+| SIM sends after an update | The SIM sends a message within 10 minutes after a SIM update arrived | Threat | "The SIM sent a message after it received an update. This is the Simjacker pattern." |
 
 A message the SIM sends has no app, so the first send detector checks whether the phone sent to that destination
 before.

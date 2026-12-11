@@ -11,11 +11,11 @@ a reboot.
 
 - **Home** > Needs attention, with the text "NightJar holds this message until you release or block it."
 - **Messages** > **Waiting for you**, at the top of the list, for example "Waiting for you · 2".
-- The **On hold** filter in Messages.
+- The **On hold** chip in Messages, and **On hold** under Outcome in the filter sheet.
 - A notification with **Allow** and **Block** actions, if notifications for the type are on. See
   [notifications](/NightJar-Postmark/guide/notifications/#actions).
 
-The message detail shows "On hold in NightJar" as the result.
+The message detail shows the outcome **On hold**.
 
 Messages of the same type from the same sender in the same minute usually show as one row with a count. Held
 messages always show one row each, because you release or block each one separately.
@@ -23,14 +23,14 @@ messages always show one row each, because you release or block each one separat
 ## Release a message
 
 1. Select **Release** on the message.
-2. Read the dialog "Release this message?". NightJar sends the message to your messaging app as a new message.
+2. Read the dialog "Release this message". NightJar sends the message to your messaging app as a new message.
 3. Select **Release**.
 
 NightJar sends the stored PDU back into the phone service on the SIM that received it, and Android handles the
 message as if it had just arrived. If it's a regular SMS, Google Messages shows it. The **Allow** action in a
 notification does the same without the dialog.
 
-After the release, the message detail shows "You released it on (date)", and the audit history records the release.
+After the release, the message detail shows the outcome **Released**, and the audit history records the release.
 
 ### If the release fails
 
@@ -46,12 +46,15 @@ the notification.
 | NightJar has no copy of this message, so it cannot release it. | NightJar didn't store the PDU. The message can't be released. |
 | NightJar cannot release this type of message. | Messages of this type can't be released. Block the message or leave it. |
 | NightJar cannot find this message. | The message was deleted. |
-| Release is not available yet | NightJar couldn't start the release. Try again. If it happens again, check [Protection status](/NightJar-Postmark/guide/protection-status/). |
+| NightJar has no connection to the phone service, because the app started again. | The module is active, but the NightJar app started again and has no connection yet. The connection comes back when the next message arrives. Then release the message again. |
+| The phone service restarted. NightJar connects to it again in a moment. | Wait a moment, then release the message again. If you still see this after a few minutes, check [Protection status](/NightJar-Postmark/guide/protection-status/). |
+| NightJar could not read this message, so the release did not start. | Release the message again. If it happens again, [share diagnostics](/NightJar-Postmark/guide/protection-status/#share-diagnostics). |
+| This version of NightJar cannot release messages. | Block the message or delete it. |
 
 ## Block a held message
 
 Select **Block** on the message, in the detail, in **Waiting for you** or in the notification. NightJar shows
-"Message blocked". The message stays in your history with the result Blocked, counts as blocked on Home and in the
+"Message blocked". The message stays in your history with the outcome Blocked, counts as blocked on Home and in the
 digest, and is never delivered. The audit history records the block.
 
 If you delete a held message instead, NightJar asks first: "You cannot undo this. NightJar will never deliver
@@ -59,7 +62,7 @@ messages that are on hold."
 
 ## How long held messages stay
 
-Held messages don't expire. The daily cleanup for Settings > Data and storage > **Keep messages for** deletes old messages, but it
+Held messages don't expire. The daily cleanup for Settings > Data > **Keep history** deletes old messages, but it
 skips held and starred messages. A held message stays until you release, block or delete it.
 
 ## Types that can't be held

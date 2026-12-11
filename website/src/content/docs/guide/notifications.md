@@ -12,7 +12,7 @@ The notification switches are in Settings > **Notifications**:
 
 | Switch | Default | Messages |
 |---|---|---|
-| Suspicious | On | Messages with the severity Suspicious or High |
+| Suspicious | On | Messages with the severity Suspicious or Threat |
 | Unusual | Off | Messages with the severity Unusual |
 | Broadcast copies | Off | A copy of each cell broadcast |
 
@@ -77,12 +77,12 @@ example "The phone did not answer in time. Try again. The message is still on ho
 ## Channels
 
 NightJar groups its notifications in six Android channels under the group NightJar. To change the sound,
-importance or lock-screen display of a channel, open Settings > Notifications > Frequency and channels >
+importance or lock-screen display of a channel, open Settings > Alerts > Frequency and channels >
 **System channels**, then select the channel.
 
 | Channel | Importance | Content |
 |---|---|---|
-| Suspicious messages | High | Suspicious and High messages, detections and messages of types with the bell on |
+| Suspicious messages | High | Suspicious and Threat messages, detections and messages of types with the bell on |
 | Hidden messages | Default | Unusual messages, and Normal messages of types with the bell on |
 | Blocking activity | Low | Notices about held messages that NightJar couldn't release |
 | Broadcast copies | Low | A copy of each cell broadcast |
@@ -95,7 +95,7 @@ If you turn off a channel in Android, NightJar doesn't post to it.
 
 **Notify at most every** sets how often a notification for the same type can sound or vibrate. Choose 1, 5 or 15
 minutes. The default is 5 minutes. A notification that arrives sooner still shows, but silently. The setting is in
-Settings > Notifications > **Frequency and channels**.
+Settings > Alerts > **Frequency and channels**.
 
 For example, with the default of 5 minutes, if three settings pushes arrive within two minutes, the first one sounds
 and the other two show silently.
@@ -106,7 +106,7 @@ The digest is a quiet weekly summary, for example "Hidden messages: 14. Suspicio
 NightJar posts it at most once every seven days, and only when the week has something to report. Android removes it
 from the notification shade after one day. Tapping it opens Messages.
 
-To turn it off, set Settings > Notifications > Frequency and channels > **Digest** to **Off**. The default is
+To turn it off, set Settings > Alerts > Frequency and channels > **Digest** to **Off**. The default is
 **Weekly**.
 
 ## Status notifications

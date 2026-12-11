@@ -77,7 +77,7 @@ Yes. NightJar records the SIM of each message, and a rule can apply to one SIM o
 ## What is researcher mode?
 
 Researcher mode shows raw PDUs, the pipeline trace, logs, the audit history, and tools such as the phone service
-restart. To turn it on, go to Settings > Appearance > **Mode**.
+restart. To turn it on, go to Settings > Display > **Mode**.
 
 ## Does NightJar support CDMA?
 

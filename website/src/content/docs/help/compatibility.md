@@ -53,7 +53,7 @@ If NightJar doesn't work correctly on your phone, open an issue on
 1. The phone model and the build fingerprint (`adb shell getprop ro.build.fingerprint`).
 2. The NightJar version.
 3. The root manager, the Zygisk implementation, and the Xposed framework with its version.
-4. The diagnostics file from Settings > Diagnostics > **Share diagnostics**.
+4. The diagnostics file from Settings > Device > **Share diagnostics**.
 5. The result of a self-test.
 
 The diagnostics file contains the state of each hook. It contains a list of messages, without message text, only if

@@ -75,7 +75,7 @@ to read your messages.
 
 | To delete | Do this |
 |---|---|
-| Old messages | Set Settings > Data and storage > **Keep messages for**: 30 days, 90 days (the default), 365 days or Forever. When you shorten it, NightJar deletes older messages at once. |
+| Old messages | Set Settings > Data > **Keep history**: 30 days, 90 days (the default), 365 days or Forever. When you shorten it, NightJar deletes older messages at once. |
 | All messages, history and logs | Select **Delete all data** and type DELETE. NightJar keeps your rules and settings. |
 | Everything | Uninstall the app. The module's copy of your rules and settings stays in the phone service's storage. |
 

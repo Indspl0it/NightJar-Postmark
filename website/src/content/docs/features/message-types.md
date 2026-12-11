@@ -47,7 +47,7 @@ The actions:
 - **Silent SMS (Type 0):** a message with protocol identifier 0x40. The phone confirms receipt to the network and
   shows nothing. The sender learns that the phone is on, and the network records the cell it answered from. Law
   enforcement agencies in several countries use silent SMS to locate phones. A Type 0 message sent to a port has its own subtype,
-  **Silent SMS (Type 0) to port**, with the severity High, because a Type 0 message normally has no port and an app
+  **Silent SMS (Type 0) to port**, with the severity Threat, because a Type 0 message normally has no port and an app
   on the phone may receive the data.
 - **Empty message:** a message with a normal protocol identifier and coding scheme but no text and no header. The
   phone shows nothing. Like a silent SMS, it can check that a phone is on, but NightJar can block it.
@@ -62,7 +62,7 @@ The actions:
 | Delivery report | A delivery report for a message that you sent. | Normal | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-allow">Allow</span> |
 | Return call request | Asks you to call a number. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Data download to the phone | Sends data to the phone, not to the SIM. | Suspicious | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
-| Phone unlock message (de-personalization) | Tries to unlock the phone from a network. | High | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
+| Phone unlock message (de-personalization) | Tries to unlock the phone from a network. | Threat | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Message for a connected device (Class 3) | A message for a device that you connect to the phone. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Telematic message | A message for a fax, a pager or a different type of device. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Compressed message | A message with compressed content. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
@@ -117,7 +117,7 @@ The actions:
 | App-only message | A code that an app receives by message. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-notify">Notify</span> | <span class="nj-act nj-act-notify">Notify</span> |
 | Data message to a port | A message for an app, sent to a data port. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Handled by the phone maker | A message for the software of the phone maker. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-notify">Notify</span> | <span class="nj-act nj-act-notify">Notify</span> |
-| Message added by an app | A message that an app added to your messages. | High | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
+| Message added by an app | A message that an app added to your messages. | Threat | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Binary message without a port | A message that has data and no text. | Suspicious | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Smart message | Data for the phone, for example a ringtone or a contact card. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Location request (SUPL) | Asks the phone for its location through a data port. | Suspicious | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
@@ -159,24 +159,24 @@ WAP push messages arrive as SMS on the WAP push port and carry a content type th
 | DRM licence | Sends the rights for protected media files. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-allow">Allow</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Contact card push | A push message with a contact card or a calendar entry. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
 | Chat service wake-up | A push message for a chat service. | Unusual | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-hold">Hold</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-hold">Hold</span> |
-| Malformed WAP push | A push message that NightJar cannot read. | High | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> |
+| Malformed WAP push | A push message that NightJar cannot read. | Threat | <span class="nj-act nj-act-allow">Allow</span> <span class="nj-act nj-act-notify">Notify</span> <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> | <span class="nj-act nj-act-block">Block</span> |
 
 - **MMS notification:** tells your messaging app that a picture message, a delivery report or a read report is
   waiting. The messaging app downloads the MMS itself.
 - **Web link push:** a link (Service Indication) that Android doesn't show by default. A **Link deletion push**
   removes an earlier one. An **Auto-open link push** (Service Loading) can open a web page without a tap, has the
-  severity High, and Recommended, Strict and Quarantine block it.
+  severity Threat, and Recommended, Strict and Quarantine block it.
 - **Settings push (APN or proxy):** an OMA client provisioning message that changes the APN or proxy. An unexpected
   one can route your data through a server someone else controls. The subtype shows how the push is protected:
   network PIN, user PIN, user and network PIN, user PIN with MAC, or no security. A push with **no security** has
-  the severity High, because anyone can create one. The detail lists the APN, proxy and server the push tries to
+  the severity Threat, because anyone can create one. The detail lists the APN, proxy and server the push tries to
   set.
 - **Device management request:** asks the phone to contact a device management server, often the carrier's. The
   server can change settings or install updates. **Device management setup** creates a new management account on
   the phone.
 - **Location request:** a SUPL push from a location server. The subtype shows whether the phone tells you, asks you
   first (**Location request (asks you)**) or may answer without telling you (**Silent location request**, severity
-  High).
+  Threat).
 - **Push message:** a push with a content type NightJar doesn't know. Android gives it to the app registered for that
   type, if there is one.
 - **Cache control push:** tells the browser to delete pages from its cache.
@@ -205,9 +205,9 @@ WAP push messages arrive as SMS on the WAP push port and carry a content type th
   | Changes files on the SIM | Suspicious |
   | Installs or deletes SIM apps | Suspicious |
   | Sends data to a SIM app | Suspicious |
-  | Sends a command to the SIM browser (S@T) | High |
-  | Sends a command to the SIM browser (WIB) | High |
-  | Has no security protection | High |
+  | Sends a command to the SIM browser (S@T) | Threat |
+  | Sends a command to the SIM browser (WIB) | Threat |
+  | Has no security protection | Threat |
 
   The Simjacker attack sends commands to the S@T browser to make the SIM report the phone's location. WIBattack uses
   the WIB browser to make the SIM send messages or open web pages. If you block SIM updates, your SIM may fall out
@@ -236,7 +236,7 @@ use [Apps that send messages](/NightJar-Postmark/features/outgoing/#block-an-app
 | Hidden message sent by an app | An app sent a message to a number without your messaging app. Android didn't save it. | Suspicious |
 | Data message sent | An app sent a data message to a number and port. | Suspicious |
 | Raw message sent by an app | An app sent a raw SMS packet to a number. | Suspicious |
-| The SIM sent a message | The SIM asked the phone to send a message to a number. | High |
+| The SIM sent a message | The SIM asked the phone to send a message to a number. | Threat |
 | Voicemail setup message | The phone sent a voicemail setup message to your carrier. | Normal |
 
 ## Preset rules for subtypes

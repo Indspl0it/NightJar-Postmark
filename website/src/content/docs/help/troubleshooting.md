@@ -25,7 +25,7 @@ turned off in Vector or LSPosed.
 The module didn't find a hook it needs to record messages: HK-06, HK-04, or both HK-01 and HK-01b. It removed all
 its hooks and stopped itself. Android works as if NightJar weren't installed.
 
-1. Open Settings > Diagnostics and select **Share diagnostics**.
+1. Open Settings > Device and select **Share diagnostics**.
 2. Open an issue on [GitHub](https://github.com/Indspl0it/NightJar-Postmark/issues) and attach the file.
 
 For the tested phones and the hook tiers, see [compatibility](/NightJar-Postmark/help/compatibility/).
@@ -35,7 +35,7 @@ For the tested phones and the hook tiers, see [compatibility](/NightJar-Postmark
 One of the hooks for blocking (HK-24, HK-14 or HK-15) didn't attach. NightJar still records messages and can still
 notify you, but it can't hold or block.
 
-1. Turn on researcher mode in Settings > Appearance > **Mode**.
+1. Turn on researcher mode in Settings > Display > **Mode**.
 2. Open Protection status and look at **Hooks**.
 3. Share diagnostics in an issue.
 
@@ -175,7 +175,7 @@ allow NightJar. Then select **Refresh**. NightJar uses root to find Vector or LS
 
 Include:
 
-- The NightJar version (Settings > About).
+- The NightJar version (Settings > Guide).
 - The build fingerprint (`adb shell getprop ro.build.fingerprint`).
 - The root manager, the Zygisk implementation, and the Xposed framework with its version.
 - A diagnostics file.

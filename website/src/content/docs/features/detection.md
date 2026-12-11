@@ -13,7 +13,7 @@ notification.
 | Normal | An expected message | A voicemail indicator or a delivery report |
 | Unusual | A type most phones rarely receive | A flash SMS or a smart message |
 | Suspicious | A type or pattern that attacks use | A silent SMS from a sender that isn't in Known senders |
-| High | A strong sign of an attack | 3 silent SMS from one sender within an hour |
+| Threat | A strong sign of an attack | 3 silent SMS from one sender within an hour |
 
 ## How NightJar sets the severity
 
@@ -30,10 +30,10 @@ NightJar works out the severity in this order:
 Some evidence sets a minimum that steps 2 to 5 can't go below:
 
 - A pattern detector result. A known sender doesn't lower it.
-- A subtype with the severity High, such as **Settings push (APN or proxy), no security**. Only your own setting for
+- A subtype with the severity Threat, such as **Settings push (APN or proxy), no security**. Only your own setting for
   the type, or a location request during an emergency call, lowers it.
 - A format error in the PDU makes the message at least Suspicious.
-- A malformed message with a damaged WSP header is High.
+- A malformed message with a damaged WSP header is Threat.
 - A push or port message that NightJar blocked or held, or that no app could receive, is at least Unusual.
 
 The known-sender step doesn't apply to messages added by an app, or to a SIM update without security protection.
@@ -43,7 +43,7 @@ When you change a setting that affects severity, NightJar recalculates the sever
 ## Detectors
 
 A detector looks at a message and the messages before it. When it finds a pattern, it sets the severity and adds a
-sentence to the message detail. For a Suspicious or High message the section is **Why NightJar marks this as
+sentence to the message detail. For a Suspicious or Threat message the section is **Why NightJar marks this as
 suspicious**. For a lower severity it is **Why NightJar flagged it**.
 
 Detectors measure each time window back from the message's arrival time. A burst that continues stays one entry,
@@ -54,7 +54,7 @@ and its count grows.
 | Detector | Trigger | Severity | What you see |
 |---|---|---|---|
 | Silent SMS burst | Silent SMS from any senders on any SIM reach the burst count within the burst window. Default: 3 within 15 minutes. | Suspicious | "3 silent SMS in 12 minutes from 2 senders." |
-| Repeated silent SMS | 3 or more silent SMS from one sender within 60 minutes | High | "Repeated silent SMS can show where a phone is." |
+| Repeated silent SMS | 3 or more silent SMS from one sender within 60 minutes | Threat | "Repeated silent SMS can show where a phone is." |
 | First-time sender | The first silent SMS from a sender this phone hasn't seen before and that isn't in Known senders | Suspicious | "This is the first silent SMS from a sender that is new to this phone." |
 | Unknown sender | A silent SMS from a sender that isn't in Known senders | Suspicious | "The sender is not in Known senders." |
 | Roaming | A silent SMS while the phone is roaming | Suspicious | "The phone is roaming, so a silent SMS is more likely to be a location check." |
@@ -76,12 +76,12 @@ Settings > Detection has these options:
 | Detector | Trigger | Severity |
 |---|---|---|
 | Settings push | Any incoming settings push (OMA CP). The detail lists the APN, proxy and server the push tries to set. | Normal if the sender is in Known senders with the label **Carrier**. Suspicious otherwise. |
-| Settings push without a network PIN | A settings push with no security or only a user PIN, from a sender that isn't in Known senders | High |
+| Settings push without a network PIN | A settings push with no security or only a user PIN, from a sender that isn't in Known senders | Threat |
 | Location request | A SUPL location request outside an emergency call and its grace time | Suspicious |
 | Location request during an emergency | A SUPL location request during an emergency call or within the SUPL emergency grace after it | Normal |
-| Location request from an unknown sender | A SUPL request outside an emergency call from a sender that isn't in Known senders with the label **Carrier** | High |
+| Location request from an unknown sender | A SUPL request outside an emergency call from a sender that isn't in Known senders with the label **Carrier** | Threat |
 
-A sender can fake its number, so the **Carrier** label doesn't lower a High subtype such as a settings push with no
+A sender can fake its number, so the **Carrier** label doesn't lower a Threat subtype such as a settings push with no
 security.
 
 ### SIM
@@ -90,15 +90,15 @@ security.
 |---|---|---|
 | SIM update without protection | A SIM update with no integrity check and no encryption. "Anyone could have sent it." | Suspicious |
 | SIM toolkit target | A SIM update addressed to a SIM app on NightJar's list of apps that SIM-toolkit attacks use. The detail names the app ID. | Suspicious |
-| SIM browser command | A SIM update with a command for the S@T or WIB browser on the SIM (Simjacker, WIBattack) | High |
-| SIM sends after an update | The SIM sends a message within 10 minutes after a SIM update arrived. This is the Simjacker sequence. | High |
+| SIM browser command | A SIM update with a command for the S@T or WIB browser on the SIM (Simjacker, WIBattack) | Threat |
+| SIM sends after an update | The SIM sends a message within 10 minutes after a SIM update arrived. This is the Simjacker sequence. | Threat |
 
 ### Ports, formats and apps
 
 | Detector | Trigger | Severity |
 |---|---|---|
 | Unknown port | 3 or more messages from one sender to an unknown port within 24 hours | Suspicious |
-| Malformed burst | 2 or more malformed messages from any senders within 10 minutes | High |
+| Malformed burst | 2 or more malformed messages from any senders within 10 minutes | Threat |
 | Replacement without a first message | A replacement message when no earlier message of the same replace type came from the sender | Suspicious |
 | Short code | An app or the SIM sends a hidden message to a number with 6 digits or fewer, which can carry a charge | Suspicious |
 | Premium number | An app or the SIM sends a hidden message to a number on NightJar's premium-rate list | Suspicious |
@@ -136,5 +136,5 @@ phones, so Recommended, Strict and Quarantine block **Malformed SMS** and **Malf
 
 ## Notifications
 
-By default, you get a notification for Suspicious and High messages. To get one for Unusual messages too, turn on
-Settings > Notifications > **Unusual**. The Strict preset turns it on. See [notifications](/NightJar-Postmark/guide/notifications/).
+By default, you get a notification for Suspicious and Threat messages. To get one for Unusual messages too, turn on
+Settings > Alerts > **Unusual**. The Strict preset turns it on. See [notifications](/NightJar-Postmark/guide/notifications/).

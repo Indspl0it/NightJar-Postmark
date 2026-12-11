@@ -33,7 +33,7 @@ Settings > Detection. No preset or rule can change this.
 
 NightJar asks before two kinds of block:
 
-- **Block SIM updates?** "NightJar will block SIM updates from the carrier, for example roaming lists, keys and
+- **Block SIM updates**. "NightJar will block SIM updates from the carrier, for example roaming lists, keys and
   services. The network still gets a normal confirmation."
 - **This may break Voicemail indicator.** "If NightJar blocks this type, Voicemail indicator does not work as
   intended. Calls and normal messages still work."
@@ -66,7 +66,7 @@ time. It allows each message in that time and only records it.
 
 ## Stop all blocking
 
-- **Safe mode** pauses all blocking. NightJar keeps recording. Turn it on from Home or Settings > Diagnostics.
+- **Safe mode** pauses all blocking. NightJar keeps recording. Turn it on from Home or Settings > Protection.
 - The **Blocking** switch on the Protection tab turns blocking off.
 - The **Monitor** preset blocks nothing.
 

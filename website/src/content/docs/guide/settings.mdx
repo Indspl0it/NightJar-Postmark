@@ -13,8 +13,8 @@ import settings from '../../../assets/screens/settings.png';
 	</figure>
 </div>
 
-Settings has six groups: Appearance, Notifications, Protection, Data and storage, Diagnostics, and About. Rows that
-open a sub-screen show a short summary below the name.
+Settings has seven groups: Alerts, Protection, Data, Privacy, Device, Display and Guide. A row that opens a
+sub-screen shows its value at the end, where it has one.
 
 The **Search settings** field at the top searches the names and summaries of all rows, including rows on
 sub-screens. A row matches when it contains every word you type, in any case. If nothing matches, you see "No
@@ -23,7 +23,7 @@ settings found".
 Each change is saved at once and NightJar shows **Saved**. If the save fails, you see "NightJar cannot save the
 setting. Try again." Rows marked *Researcher* below show only in researcher mode.
 
-## Appearance
+## Display
 
 **Mode** is on the Settings home. The other appearance settings are on the **Appearance** sub-screen, which has a
 preview card at the top that shows your choices as you make them.
@@ -42,11 +42,11 @@ preview card at the top that shows your choices as you make them.
 | Haptic feedback | On | The phone vibrates a little when you press a control. |
 | Mark reviewed when opened | On | Opening a message marks it as reviewed. With this off, swipe a message right or use the selection menu to mark it. |
 
-## Notifications
+## Alerts
 
 | Setting | Default | Options and effect |
 |---|---|---|
-| Suspicious | On | Notifications for Suspicious and High messages |
+| Suspicious | On | Notifications for Suspicious and Threat messages |
 | Unusual | Off | Notifications for Unusual messages |
 | Broadcast copies | Off | A notification with a copy of each cell broadcast |
 | Digest | Weekly | Off, or a weekly summary of what NightJar recorded |
@@ -58,7 +58,7 @@ Digest, Notify at most every and System channels are on the **Frequency and chan
 
 ## Protection
 
-The Protection group has five sub-screens.
+The Protection group has four sub-screens and the **Safe mode** switch.
 
 ### Detection
 
@@ -77,7 +77,7 @@ describes each detector.
 
 ### Severity per type
 
-Each message type has a severity: Normal, Unusual, Suspicious or High. **Default** uses the NightJar rating. Select a
+Each message type has a severity: Normal, Unusual, Suspicious or Threat. **Default** uses the NightJar rating. Select a
 type to set its severity yourself. NightJar applies the new severity to new messages and recalculates the severity of
 stored messages. Notifications follow the severity you set.
 
@@ -109,7 +109,9 @@ you can't send messages from it after the block.
 The block works only while Outgoing monitor is on, safe mode is off and blocking is on. See
 [outgoing messages](/NightJar-Postmark/features/outgoing/).
 
-### Privacy and security
+## Privacy
+
+These settings are on the **Privacy and lock** sub-screen.
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -122,40 +124,41 @@ The block works only while Outgoing monitor is on, safe mode is off and blocking
 App lock needs a screen lock on the phone. If the phone has none, NightJar shows "Set a screen lock first" with a
 button that opens the system settings. When you turn on App lock, NightJar locks at once.
 
-## Data and storage
+## Data
 
 | Setting | Default | Effect |
 |---|---|---|
-| Keep messages for | 90 days | 30, 90 or 365 days, or Forever. NightJar deletes older messages. |
+| Keep history | 90 days | 30, 90 or 365 days, or Forever. NightJar deletes older messages. |
 | Export | | Opens [export](/NightJar-Postmark/guide/export/). |
 | Delete all data | | Deletes messages, history and logs on this phone. Keeps rules and settings. |
-| Turn off NightJar | | Shows the steps to turn off the module in Vector or LSPosed. |
+| Audit history | | *Researcher.* Each change to rules, presets and settings, and who made it: You, Preset or System. |
 
 If a shorter keep time would delete recorded messages, NightJar shows how many and asks before it deletes them. Select
 **Cancel** to keep the old value.
 
 **Delete all data** asks you to type DELETE. Any other text keeps the dialog open with "Type DELETE to continue."
 
-## Diagnostics
+## Device
 
 | Setting | Default | Effect |
 |---|---|---|
+| Device status | | Opens [protection status](/NightJar-Postmark/guide/protection-status/). |
 | Share diagnostics | | Creates a diagnostics file. See [protection status](/NightJar-Postmark/guide/protection-status/#share-diagnostics). |
-| Safe mode | Off | NightJar blocks no messages and still records them. |
 | Record debug details | Off | *Researcher.* The module writes more detail to its log. NightJar turns it off after 24 hours. |
-| View logs | | *Researcher.* Masked logs of the module and the framework. |
-| Audit history | | *Researcher.* Each change to rules, presets and settings, and who made it: You, Preset or System. |
+| Logs | | *Researcher.* Masked logs of the module and the framework. |
 | Restart phone service | | *Researcher.* Restarts `com.android.phone`. Calls disconnect. |
+| Turn off NightJar | | Shows the steps to turn off the module in Vector or LSPosed. |
 
+**Safe mode** is in the Protection group. With safe mode on, NightJar blocks no messages and still records them.
 When you turn on safe mode, NightJar shows "Safe mode is on. NightJar paused blocking." with an **Undo** button.
 Home and Protection show that blocking is paused until you turn it off.
 
 You can't restart the phone service during a call or in safe mode. If the restart fails, NightJar shows the reason,
 for example "your root manager denied root access".
 
-## About
+## Guide
 
 | Item | Content |
 |---|---|
 | Version | The app version |
-| What NightJar cannot see | The blind spots. See [limitations](/NightJar-Postmark/safety/limitations/). |
+| Blind spots | What NightJar cannot see. See [limitations](/NightJar-Postmark/safety/limitations/). |
