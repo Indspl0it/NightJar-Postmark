@@ -1,5 +1,6 @@
 package dev.nightjar.app.feature.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -480,9 +482,6 @@ internal fun HomeProtectionRow(
     }
 }
 
-/** How many of the three parts of the protection chain are live. */
-internal fun liveChecks(proof: StatusProof): Int = listOf(proof.module, proof.capture, proof.blocking).count { it == ProofState.LIVE }
-
 @Composable
 private fun moduleProofText(state: ProofState): String =
     stringResource(if (state == ProofState.FAULT) R.string.hp_proof_module_fault else R.string.hp_proof_module_live)
@@ -522,9 +521,33 @@ private fun blockingProofText(state: ProofState): String =
         },
     )
 
+/** The word for the state of a check, as the Checks card shows it. A proven fault reads "Off". */
+@StringRes
+internal fun checkWord(
+    state: ProofState,
+    pending: Boolean,
+): Int =
+    when {
+        pending -> R.string.hp_status_starting_title
+        state == ProofState.LIVE -> R.string.hp_live
+        state == ProofState.FAULT || state == ProofState.OFF -> R.string.hp_word_off
+        state == ProofState.PAUSED -> R.string.hp_word_paused
+        state == ProofState.ABSENT -> R.string.hp_word_absent
+        else -> R.string.hp_word_unknown
+    }
+
+/** One check of the Checks card: its label, its state word, the tone of the word and the text for a screen reader. */
+private class CheckColumn(
+    val label: String,
+    val word: String,
+    val tone: CheckTone,
+    val description: String,
+)
+
 /**
- * The parts of the protection chain as check chips: the module, the capture hooks and blocking. A chip opens
- * Protection status. The name of a hook that failed shows under the chips as a code.
+ * The parts of the protection chain in one card: the module, the capture hooks and blocking, each as a label and a
+ * state word. A tap on the card opens Protection status. A screen reader hears one item for each part, with the name
+ * of a capture hook that failed. With a large font the parts are rows, so no word is cut.
  */
 @Composable
 internal fun HomeChecks(
@@ -533,66 +556,102 @@ internal fun HomeChecks(
     modifier: Modifier = Modifier,
 ) {
     val proof = statusProof(state.status, state.firewallAvailable)
-    val chips =
-        listOf(
-            Triple(proof.module, stringResource(R.string.hp_chip_module), moduleProofText(proof.module)),
-            Triple(proof.capture, stringResource(R.string.hp_chip_capture), captureProofText(proof.capture, state.failedHook)),
-            Triple(proof.blocking, stringResource(R.string.hp_chip_blocking), blockingProofText(proof.blocking)),
+    val pending = state.statusPending
+
+    @Composable
+    fun column(
+        label: Int,
+        check: ProofState,
+        proofText: String,
+    ): CheckColumn {
+        val name = stringResource(label)
+        val word = stringResource(checkWord(check, pending))
+        return CheckColumn(
+            label = name,
+            word = word,
+            tone = checkTone(check, pending),
+            // The proof text is the full state in words. Before the first report there is none.
+            description = if (pending) stringResource(R.string.hp_check_cd, name, word) else proofText,
         )
-    val column = stackControls() || narrowScreen()
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NjSpacing.xs + 2.dp)) {
-        if (column) {
-            chips.forEach { (check, label, description) -> CheckChip(check, label, description, onOpenStatus, Modifier.fillMaxWidth()) }
+    }
+    val columns =
+        listOf(
+            column(R.string.hp_chip_module, proof.module, moduleProofText(proof.module)),
+            column(R.string.hp_chip_capture, proof.capture, captureProofText(proof.capture, state.failedHook)),
+            column(R.string.hp_chip_blocking, proof.blocking, blockingProofText(proof.blocking)),
+        )
+    NjGroup(modifier = modifier) {
+        if (stackControls()) {
+            columns.forEachIndexed { index, column ->
+                if (index > 0) NjRowDivider()
+                CheckCell(column, onOpenStatus, stacked = true, modifier = Modifier.fillMaxWidth())
+            }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(NjSpacing.xs + 2.dp)) {
-                chips.forEach { (check, label, description) -> CheckChip(check, label, description, onOpenStatus, Modifier.weight(1f)) }
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                columns.forEachIndexed { index, column ->
+                    if (index > 0) {
+                        // The gap of a group, upright: the colour behind the card shows between two columns.
+                        Spacer(Modifier.width(NjSpacing.groupGap).fillMaxHeight().background(NjTheme.roles.bg))
+                    }
+                    CheckCell(column, onOpenStatus, stacked = false, modifier = Modifier.weight(1f).fillMaxHeight())
+                }
             }
         }
-        val hook = state.failedHook
-        if (proof.capture == ProofState.FAULT && !hook.isNullOrBlank()) CodeChip(text = hook)
     }
 }
 
-/** One check: a state glyph and one word. A screen reader gets [description], the full state in words. */
+/** One check: the label and the state word below it, or beside it when [stacked]. No icon: the word is the state. */
 @Composable
-private fun CheckChip(
-    state: ProofState,
-    label: String,
-    description: String,
+private fun CheckCell(
+    column: CheckColumn,
     onClick: () -> Unit,
+    stacked: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val roles = NjTheme.roles
-    val fault = state == ProofState.FAULT
-    val strong = fault || state == ProofState.LIVE
-    val icon =
-        when (state) {
-            ProofState.LIVE -> NjLineIcons.Check
-            ProofState.FAULT -> NjIcons.Close
-            ProofState.OFF, ProofState.PAUSED -> NjLineIcons.OnHold
-            ProofState.ABSENT, ProofState.UNKNOWN -> NjLineIcons.Info
+    val wordColor =
+        when (column.tone) {
+            CheckTone.LIVE -> roles.tx
+            CheckTone.FAULT -> roles.amb
+            CheckTone.NEUTRAL -> roles.mu
         }
-    Row(
-        modifier =
-            modifier
-                .clip(CheckShape)
-                .background(njCardColor())
-                .clickable(role = Role.Button, onClick = onClick)
-                .heightIn(min = 52.dp)
-                .padding(horizontal = NjSpacing.s + NjSpacing.xs, vertical = NjSpacing.s)
-                .clearAndSetSemantics { contentDescription = description },
-        horizontalArrangement = Arrangement.spacedBy(NjSpacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (strong) roles.tx else roles.mu, modifier = Modifier.size(18.dp))
+    val cell =
+        modifier
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = NjSpacing.s + NjSpacing.xs, vertical = NjSpacing.s + 2.dp)
+            .clearAndSetSemantics { contentDescription = column.description }
+    val label: @Composable (Modifier) -> Unit = { labelModifier ->
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (fault) FontWeight.SemiBold else null,
-            color = if (strong) roles.tx else roles.mu,
+            text = column.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = roles.mu,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = labelModifier,
         )
+    }
+    val word: @Composable () -> Unit = {
+        Text(
+            text = column.word,
+            style = NjType.mono,
+            fontWeight = if (column.tone == CheckTone.FAULT) FontWeight.SemiBold else null,
+            color = wordColor,
+            // Two whole words at most ("Not available"): a word goes to the next line, it is never cut.
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (stacked) {
+        Row(modifier = cell, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NjSpacing.s)) {
+            label(Modifier.weight(1f))
+            word()
+        }
+    } else {
+        Column(modifier = cell, verticalArrangement = Arrangement.spacedBy(NjSpacing.xs, Alignment.CenterVertically)) {
+            label(Modifier)
+            word()
+        }
     }
 }
 
@@ -951,6 +1010,5 @@ private val LogoSize = 34.dp
 private val GridCell = 15.dp
 private val GridGap = 4.dp
 private val GridCellShape = RoundedCornerShape(5.dp)
-private val CheckShape = RoundedCornerShape(18.dp)
 private val WeekCellShape = RoundedCornerShape(16.dp)
 private val TileShape = RoundedCornerShape(20.dp)

@@ -4,15 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,8 +27,10 @@ import dev.nightjar.app.ui.theme.NjTheme
 
 /**
  * Single-choice control of 2 to 4 equal-width options, 2 dp apart: 20 dp corners at the outside and 8 dp between
- * segments. The selected one is fully round, filled with the accent container and carries a check, so colour is never
- * the only cue. Use for presets and short either/or settings; use [NjChoiceSheet] for longer lists.
+ * segments. The selected one is filled with the accent container, and its label has the accent colour and a heavier
+ * weight, so colour is never the only cue. Every segment keeps its shape and its size, and none has an icon. A
+ * screen reader hears each one as a radio button with its selected state. Use for presets and short either/or
+ * settings; use [NjChoiceSheet] for longer lists.
  */
 @Composable
 fun <T> NjSegmented(
@@ -54,26 +53,21 @@ fun <T> NjSegmented(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(if (isSelected) NjShape.pill else NjShape.segment(index, options.size))
+                        .clip(NjShape.segment(index, options.size))
                         .background(container)
                         .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton) { onSelect(option.value) }
                         .padding(horizontal = NjSpacing.s),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isSelected) {
-                        Icon(NjIcons.Check, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(NjSpacing.xs))
-                    }
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = content,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = content,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

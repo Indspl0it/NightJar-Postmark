@@ -106,7 +106,8 @@ val NjTopBarHeight = 56.dp
 
 /**
  * The small top bar that replaces the large title when the list scrolls: [title] at 18 sp, an optional back arrow
- * ([onBack]) and [actions]. The bar and the title fade in when [collapsed] becomes true. The fade is instant when
+ * ([onBack]) and [actions]. The bar has the colour of the page, so the list goes under it with no tinted band. The
+ * bar and the title fade in when [collapsed] becomes true. The fade is instant when
  * animations are off. [backIcon] and [backLabel] replace the arrow, for example with a close icon that ends a selection.
  */
 @Composable
@@ -130,7 +131,7 @@ fun NjCollapsedTitle(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(roles.glass.copy(alpha = roles.glass.alpha * fade))
+                .background(roles.bg.copy(alpha = fade))
                 .heightIn(min = NjTopBarHeight),
     ) {
         Row(

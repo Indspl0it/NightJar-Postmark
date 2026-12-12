@@ -239,7 +239,6 @@ fun HomeContent(
     val classTitles = remember(state.byType) { state.byType.associate { it.classId to it.title } }
     // Both ranges end with today, so the last day of the range is today.
     val simCards = remember(state.simSlots, state.simActivity) { state.simCards() }
-    val proof = statusProof(state.status, state.firewallAvailable)
     val menu: @Composable () -> Unit = {
         // Search and menu, each drawn once and the same size. The menu keeps the message filter, protection
         // status, safe mode and help.
@@ -331,17 +330,12 @@ fun HomeContent(
                 item(key = "protection", contentType = "row") {
                     HomeProtectionRow(state = state, onOpenProtection = onOpenProtection, modifier = gutter.njEnter(2))
                 }
-                if (!state.statusPending) {
-                    item(key = "checks-header", contentType = "header") {
-                        HomeSectionLabel(
-                            title = stringResource(R.string.hp_checks),
-                            aside = stringResource(R.string.hp_checks_live, liveChecks(proof), CHECK_COUNT),
-                            modifier = gutter.njEnter(3),
-                        )
-                    }
-                    item(key = "checks", contentType = "checks") {
-                        HomeChecks(state = state, onOpenStatus = onOpenHealth, modifier = gutter.njEnter(3))
-                    }
+                // The checks show from the start: before the first protection report each one reads "Starting".
+                item(key = "checks-header", contentType = "header") {
+                    HomeSectionLabel(title = stringResource(R.string.hp_checks), modifier = gutter.njEnter(3))
+                }
+                item(key = "checks", contentType = "checks") {
+                    HomeChecks(state = state, onOpenStatus = onOpenHealth, modifier = gutter.njEnter(3))
                 }
                 when {
                     state.loadError -> {
@@ -514,9 +508,6 @@ private fun openFrameworkManager(context: Context): Boolean {
             ?: return false
     return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 }
-
-/** The checks of Home: the module, the capture hooks and blocking. */
-private const val CHECK_COUNT = 3
 
 /** The manager apps of Vector and LSPosed: the same list as the setup screen (OnboardingScreen). */
 private val FrameworkManagerPackages = listOf("org.lsposed.manager", "org.matrix.vector")

@@ -124,6 +124,33 @@ internal data class StatusProof(
     val blocking: ProofState,
 )
 
+/** How a check of Home shows its state word. */
+internal enum class CheckTone {
+    /** The part works: the normal text colour. */
+    LIVE,
+
+    /** The report proves a fault: the warning colour. */
+    FAULT,
+
+    /** Off by choice, absent on this phone, not known or not read yet: the muted colour. */
+    NEUTRAL,
+}
+
+/**
+ * The tone of the state word of a check. Only a proven fault has the warning colour. While the first protection
+ * report has not arrived ([pending]) every check is neutral.
+ */
+internal fun checkTone(
+    state: ProofState,
+    pending: Boolean,
+): CheckTone =
+    when {
+        pending -> CheckTone.NEUTRAL
+        state == ProofState.LIVE -> CheckTone.LIVE
+        state == ProofState.FAULT -> CheckTone.FAULT
+        else -> CheckTone.NEUTRAL
+    }
+
 /**
  * The proof lines for [status]. A line is FAULT only when the report proves the fault. A part that the app cannot read
  * is UNKNOWN, and blocking hooks that the phone does not have are ABSENT: both are neutral.

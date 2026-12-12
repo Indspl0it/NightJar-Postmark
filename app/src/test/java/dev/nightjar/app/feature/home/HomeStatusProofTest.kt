@@ -1,5 +1,6 @@
 package dev.nightjar.app.feature.home
 
+import dev.nightjar.app.R
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -91,5 +92,38 @@ class HomeStatusProofTest {
                 assertFalse(statusProof(status, available).blocking == ProofState.FAULT, "$status, blocking hooks $available")
             }
         }
+    }
+
+    @Test
+    fun `only a proven fault has the warning tone`() {
+        assertEquals(CheckTone.LIVE, checkTone(ProofState.LIVE, pending = false))
+        assertEquals(CheckTone.FAULT, checkTone(ProofState.FAULT, pending = false))
+        for (state in listOf(ProofState.OFF, ProofState.PAUSED, ProofState.ABSENT, ProofState.UNKNOWN)) {
+            assertEquals(CheckTone.NEUTRAL, checkTone(state, pending = false))
+        }
+    }
+
+    @Test
+    fun `before the first report every check is neutral and reads Starting`() {
+        for (state in ProofState.entries) {
+            assertEquals(CheckTone.NEUTRAL, checkTone(state, pending = true))
+            assertEquals(R.string.hp_status_starting_title, checkWord(state, pending = true))
+        }
+    }
+
+    @Test
+    fun `each state has its word, and a fault reads Off`() {
+        assertEquals(R.string.hp_live, checkWord(ProofState.LIVE, pending = false))
+        assertEquals(R.string.hp_word_off, checkWord(ProofState.FAULT, pending = false))
+        assertEquals(R.string.hp_word_off, checkWord(ProofState.OFF, pending = false))
+        assertEquals(R.string.hp_word_paused, checkWord(ProofState.PAUSED, pending = false))
+        assertEquals(R.string.hp_word_absent, checkWord(ProofState.ABSENT, pending = false))
+        assertEquals(R.string.hp_word_unknown, checkWord(ProofState.UNKNOWN, pending = false))
+    }
+
+    @Test
+    fun `a fault and off by choice read the same word with a different tone`() {
+        assertEquals(checkWord(ProofState.FAULT, pending = false), checkWord(ProofState.OFF, pending = false))
+        assertTrue(checkTone(ProofState.FAULT, pending = false) != checkTone(ProofState.OFF, pending = false))
     }
 }

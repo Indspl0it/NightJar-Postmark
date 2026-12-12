@@ -147,8 +147,8 @@
     <string name="hp_word_absent">Not available</string>
     <string name="hp_word_unknown">Unknown</string>
     <string name="hp_checks">Checks</string>
-    <!-- %1$d = live checks, %2$d = all checks. -->
-    <string name="hp_checks_live">%1$d of %2$d live</string>
+    <!-- For a screen reader. %1$s = the check, %2$s = its state word. -->
+    <string name="hp_check_cd">%1$s, %2$s</string>
     <string name="hp_week_title">Last 7 days</string>
     <string name="hp_week_link">Messages</string>
     <!-- %1$d = the count of messages that need attention. -->
